@@ -67,6 +67,11 @@ Output is one long table:
 discharge_cms, approval_status, qualifier`, where `record` is
 `instantaneous` or `daily`. Set `USGS_API_KEY` to raise the rate limit.
 
+The loaders (`similarity.data.load_usgs`) keep only **Approved** values with
+no estimated, equipment, maintenance, ice or backwater qualifier; `REVISED`
+and `ZEROFLOW` values are kept. That drops 3.8% of gage-days (4,687
+provisional, the rest mostly estimated). `quality="all"` keeps everything.
+
 One gage (02423110, Cahaba River near Trussville) has no daily-value record,
 so it drops out of the daily comparisons.
 

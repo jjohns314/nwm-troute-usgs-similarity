@@ -190,6 +190,7 @@ Writes `results/longrun/<name>/`:
 | `troute_vs_nwm_outlets.png` | Question A: hourly Bland–Altman of t-route vs NWM at the outlets |
 | `ccc_vs_usgs_by_gage.png` | Question B: CCC vs USGS for t-route and NWM, same days, with intervals |
 | `hydrographs_outlets.png` | One water year at the outlets, all three sources |
+| `similarity.csv`, `similarity_*_vs_*.png` | The four-test similarity verdict (docs/06-similarity-criteria.md) for each pair at each gage, with gage group and a `below_lake_purdy` flag; t-route vs NWM uses ±5% margins |
 
 Reading the results:
 
@@ -201,9 +202,12 @@ Reading the results:
 2. Then question B: if the CCC difference interval straddles 0, t-route is as
    close to USGS as the NWM is; the method comparison of
    docs/03-statistical-methods.md then applies to both equally.
-3. Question C gives the headline: at how many gages each model's annual
+3. Question C gives the volume answer: at how many gages each model's annual
    volume is equivalent to USGS within ±20%, and t-route's to the NWM's
    within ±5%.
+4. The similarity table gives the headline verdict, per independent gage
+   group: t-route vs NWM should be "similar" at the gages not below Lake
+   Purdy; t-route vs USGS should match NWM vs USGS gage for gage.
 
 ## What has been tested here, and what has not
 
@@ -219,7 +223,7 @@ Tested on Windows, without t-route:
   retrospective plus 3% noise and a one-hour lag (`tests/fake_troute_run.py`).
   The comparison finds t-route ≈ NWM (CCC 0.998 hourly) and identical skill
   against USGS, as it should.
-- `uv run pytest` runs all of this (13 tests; the data-dependent ones skip
+- `uv run pytest` runs all of this (17 tests; the data-dependent ones skip
   when `SIMILARITY_DATA` is not set).
 
 Not tested: t-route itself has not run on this setup (no Linux, WSL or Docker

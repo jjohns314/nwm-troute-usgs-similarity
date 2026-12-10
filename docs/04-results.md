@@ -5,7 +5,10 @@
 Script: `scripts/analysis/retro_vs_usgs.py`. Full table (every statistic, 19
 gages, daily and hourly):
 [retro_vs_usgs_all_gages.csv](../results/tables/retro_vs_usgs_all_gages.csv).
-Intervals are water-year block bootstrap 95% intervals.
+Intervals are water-year block bootstrap 95% intervals. USGS values are
+Approved ones without estimated/equipment qualifiers (docs/06-similarity-criteria.md).
+The formal similar / not-similar verdict, by flow regime, is in
+[docs/06-similarity-criteria.md](06-similarity-criteria.md#result-nwm-v30-retrospective-vs-usgs-daily-approved-values).
 
 ![NWM retrospective vs USGS at the three outlets](../results/figures/retro_vs_usgs_outlets.png)
 
@@ -16,7 +19,7 @@ Intervals are water-year block bootstrap 95% intervals.
 | Days compared | 16,070 (WY1979–2023) | 16,066 | 2,995 (WY2015–2023) |
 | Bias (typical day) | ×1.02 (0.99–1.05) | ×0.80 (0.75–0.85) | ×1.57 (1.50–1.65) |
 | 95% limits of agreement | ×0.37 to ×2.83 | ×0.30 to ×2.11 | ×0.57 to ×4.35 |
-| CCC = r × C_b | 0.855 = 0.861 × 0.993 | 0.834 = 0.861 × 0.968 | 0.833 = 0.914 × 0.911 |
+| CCC = r × C_b | 0.854 = 0.860 × 0.994 | 0.837 = 0.864 × 0.969 | 0.836 = 0.916 × 0.912 |
 | Deming slope (λ = 1) | 0.88 (0.85–0.90) | 1.10 (1.05–1.14) | 0.81 (0.78–0.84) |
 | KGE / NSE | 0.82 / 0.71 | 0.84 / 0.81 | 0.76 / 0.79 |
 | Water-year mean ratio (90% CI) | 0.94 (0.91–0.96) | 0.82 (0.77–0.87) | 1.19 (1.10–1.29) |

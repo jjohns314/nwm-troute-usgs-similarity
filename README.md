@@ -18,6 +18,7 @@ apply once NextGen output exists for these reaches.
 | 3. Methods | Which statistics show *agreement* (not just correlation), and how to read them | [docs/03-statistical-methods.md](docs/03-statistical-methods.md) |
 | 4. Results | NWM retrospective vs USGS (44 years); one 18-hour t-route run vs USGS and NWM | [docs/04-results.md](docs/04-results.md) |
 | 5. Long run | Run t-route for years over past data, forced by the retrospective, and compare | [docs/05-long-run.md](docs/05-long-run.md) |
+| 6. Criteria | The decision rule for "statistically similar": four equivalence tests (volume, high, mid, low flow), margins from USGS record uncertainty, approved USGS data only, independent gage groups | [docs/06-similarity-criteria.md](docs/06-similarity-criteria.md) |
 
 All figures are also bundled in one page you can open in a browser:
 [results/charts/streamflow_comparison_charts.html](results/charts/streamflow_comparison_charts.html)
@@ -41,6 +42,14 @@ All figures are also bundled in one page you can open in a browser:
   (×1.57). Day-to-day scatter is wide: at the outlets 95% of days fall
   between about ×0.3 and ×4 of USGS. Annual volumes are equivalent within ±20% at
   9 of 18 gages. [docs/04-results.md](docs/04-results.md)
+- **By the similarity rule (docs/06), the NWM retrospective is similar to
+  USGS at Cahaba at Centreville** (volume, high, mid and low flow all
+  equivalent), inconclusive at Mulberry Creek (16–21% low, on the margin) and
+  not similar at Walnut Creek (baseflow ×1.4–2.2 too high). Of the 3
+  headwater gages with daily data, 2 are inconclusive and Shades Creek is not
+  similar. Splitting by flow regime shows where the errors are: high flows
+  are within ±20% at 9 of 18 gages, low flows are the weak point.
+  [docs/06-similarity-criteria.md](docs/06-similarity-criteria.md)
 - **On the upper Cahaba mainstem (Cahaba Heights, Hoover, Acton) the NWM is
   1.8–3× too high on a typical day but close on annual volume** (water-year
   means within ±13%). The excess is at low flow. This pattern fits water
@@ -56,14 +65,16 @@ All figures are also bundled in one page you can open in a browser:
 
 ```
 domain/                  RouteLink subset + reach mask for the 3 basins (in git, 300 KB)
-src/similarity/          stats.py (all agreement statistics), data.py (loaders), paths.py
+src/similarity/          stats.py (agreement statistics), criteria.py (the similarity rule),
+                         data.py (loaders, USGS quality filter, gage nesting), plots.py, paths.py
 scripts/fetch/           download NWM retrospective, USGS, NWM operational short range
 scripts/checks/          gage mapping check, lateral-inflow / mass-balance check
-scripts/analysis/        retrospective vs USGS; 2026-04-30 t-route event vs USGS and NWM
+scripts/analysis/        retrospective vs USGS; similarity verdict by flow regime;
+                         2026-04-30 t-route event vs USGS and NWM
 scripts/charts/          builds results/charts/streamflow_comparison_charts.html
 scripts/longrun/         long t-route run: prepare, check, install, run, resume, collect, compare
 results/                 tables (CSV), figures (PNG), the HTML chart page (in git)
-tests/                   pytest: statistics, run-folder build, collect + compare pipeline
+tests/                   pytest: statistics, similarity rule, run-folder build, collect + compare
 data/   runs/            large inputs and t-route runs (not in git)
 ```
 
@@ -92,6 +103,7 @@ Reproduce the checks, statistics and figures:
 uv run python scripts/checks/check_gages.py
 uv run python scripts/checks/check_inputs.py
 uv run python scripts/analysis/retro_vs_usgs.py
+uv run python scripts/analysis/similarity_verdict.py
 uv run python scripts/analysis/troute_event_vs_usgs.py   # needs data/t_route/ (see docs/01-data.md)
 uv run python scripts/fetch/fetch_nwm_short_range.py      # only while the cycle is still on NODD
 uv run python scripts/analysis/three_way_event.py

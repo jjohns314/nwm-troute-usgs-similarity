@@ -45,19 +45,81 @@ def gage_reaches() -> pd.DataFrame:
     return out.sort_values("gage_id").reset_index(drop=True)
 
 
+@lru_cache
+def gage_nesting() -> pd.DataFrame:
+    """How the 19 gages sit in the river network.
+
+    One row per gage: outlet (basin outlet reach), downstream_gage (next gage
+    downstream, "" if none), n_upstream_gages, and two flags for picking
+    gages whose drainage areas do not overlap:
+    - is_outlet: the basin-outlet gages (3 independent basins)
+    - is_headwater: no other gage upstream (these never overlap each other)
+    """
+    with xr.open_dataset(paths.ROUTELINK) as rl:
+        to = dict(zip(rl["link"].values.astype(np.int64), rl["to"].values.astype(np.int64)))
+    gr = gage_reaches()
+    gage_of = dict(zip(gr.feature_id, gr.gage_id))
+    rows = []
+    for g, f in zip(gr.gage_id, gr.feature_id):
+        cur, down = to.get(f), ""
+        last = f
+        while cur in to:
+            if not down and cur in gage_of:
+                down = gage_of[cur]
+            last, cur = cur, to[cur]
+        rows.append({"gage_id": g, "feature_id": f, "outlet": last, "downstream_gage": down})
+    out = pd.DataFrame(rows)
+    downstream_lists = {}
+    for g, f in zip(gr.gage_id, gr.feature_id):
+        cur, seen = to.get(f), []
+        while cur in to:
+            if cur in gage_of:
+                seen.append(gage_of[cur])
+            cur = to[cur]
+        downstream_lists[g] = seen
+    out["n_upstream_gages"] = [sum(g in d for d in downstream_lists.values()) for g in out.gage_id]
+    out["is_outlet"] = out.feature_id == out.outlet
+    out["is_headwater"] = out.n_upstream_gages == 0
+    return out
+
+
+# USGS qualifiers that mark a value as not measured normally. REVISED (a
+# reviewed, corrected value) and ZEROFLOW (a real zero) are kept.
+BAD_QUALIFIERS = ("ESTIMATED", "EQUIP", "MAINT", "UNAVAIL", "ICE", "BACKWATER")
+
+
+def quality_mask(approval_status: pd.Series, qualifier: pd.Series) -> pd.Series:
+    """True for USGS values that are Approved and carry none of BAD_QUALIFIERS."""
+    q = qualifier.astype(str).str.upper()
+    bad = np.zeros(len(q), dtype=bool)
+    for flag in BAD_QUALIFIERS:
+        bad |= q.str.contains(flag, regex=False).to_numpy()
+    return pd.Series((approval_status.astype(str) == "Approved").to_numpy() & ~bad, index=qualifier.index)
+
+
 def load_usgs(record: str = "instantaneous", gages: list[str] | None = None,
-              start=None, end=None) -> pd.DataFrame:
+              start=None, end=None, quality: str = "approved") -> pd.DataFrame:
     """USGS discharge (m3/s), wide by gage_id.
 
     record="instantaneous" returns hourly values (mean of 15-min values within
     30 min of the hour); record="daily" returns the published daily means with
     a midnight-UTC date index (the date is the local calendar day).
+
+    quality="approved" (default) keeps only Approved values without an
+    estimated / equipment / maintenance qualifier (see BAD_QUALIFIERS);
+    quality="all" keeps everything, including provisional data.
     """
     filters = [("record", "==", record)]
     if gages:
         filters.append(("gage_id", "in", list(gages)))
-    u = pd.read_parquet(paths.usgs_file(), columns=["time", "gage_id", "discharge_cms"],
-                        filters=filters)
+    cols = ["time", "gage_id", "discharge_cms"]
+    if quality == "approved":
+        cols += ["approval_status", "qualifier"]
+    elif quality != "all":
+        raise ValueError("quality must be 'approved' or 'all'")
+    u = pd.read_parquet(paths.usgs_file(), columns=cols, filters=filters)
+    if quality == "approved":
+        u = u[quality_mask(u.approval_status, u.qualifier).to_numpy()]
     u["gage_id"] = u["gage_id"].astype(str)
     if record == "instantaneous":
         u["time"] = (u["time"] + pd.Timedelta(minutes=30)).dt.floor("h")

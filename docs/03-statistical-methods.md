@@ -117,6 +117,11 @@ margin. Margins used: ±20% (in log terms, ×0.83 to ×1.2) for model vs USGS,
 ±5% for t-route vs NWM, which share forcing and physics. The margin is a
 choice; state it with the result.
 
+docs/06-similarity-criteria.md turns this into the decision rule used for
+every comparison: the same test applied to water-year volume and to the
+typical ratio at high, mid and low flow, with margins justified from USGS
+record uncertainty.
+
 ## Which comparisons answer which question
 
 | Question | Comparison | Main evidence |

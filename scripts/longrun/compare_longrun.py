@@ -33,8 +33,9 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from similarity import paths, stats  # noqa: E402
-from similarity.data import daily_mean, gage_reaches, load_retro, load_usgs  # noqa: E402
+from similarity import criteria, paths, stats  # noqa: E402
+from similarity.data import daily_mean, gage_nesting, gage_reaches, load_retro, load_usgs  # noqa: E402
+from similarity.plots import group_of, regime_figure  # noqa: E402
 
 # fixed categorical order (reference palette slots 1-3): one color per source everywhere
 COLOR = {"troute": "#257de0", "nwm": "#f47230", "usgs": "#00b894"}
@@ -42,6 +43,10 @@ LABEL = {"troute": "t-route", "nwm": "NWM v3.0 retro", "usgs": "USGS"}
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 PAIRS = [("troute", "nwm"), ("troute", "usgs"), ("nwm", "usgs")]   # (tested, reference)
 TOST_MARGIN = {("troute", "nwm"): 0.05, ("troute", "usgs"): 0.20, ("nwm", "usgs"): 0.20}
+MARGINS = {("troute", "nwm"): criteria.MODEL_VS_MODEL, ("troute", "usgs"): criteria.MODEL_VS_OBS,
+           ("nwm", "usgs"): criteria.MODEL_VS_OBS}
+# gages below Lake Purdy, which this run routes as plain channel (docs/05-long-run.md)
+BELOW_PURDY = {"02423414", "02423425", "02423496", "02423500", "02423555", "02423647", "02424000"}
 
 
 def style(ax) -> None:
@@ -204,8 +209,27 @@ def fig_hydrographs(hourly: dict[str, pd.DataFrame], gr: pd.DataFrame, outlets: 
     plt.close(fig)
 
 
+def similarity_table(daily: dict[str, pd.DataFrame], gr: pd.DataFrame, n_boot: int) -> pd.DataFrame:
+    """The four-test similarity verdict (docs/06-similarity-criteria.md) for each pair and gage,
+    on days where all three sources have data."""
+    nest = gage_nesting().set_index("gage_id")
+    rows = []
+    for _, r in gr.iterrows():
+        j = common(daily, r.gage_id)
+        grp = group_of(nest.loc[r.gage_id])
+        for y, x in PAIRS:
+            row = {"gage_id": r.gage_id, "station_name": r.station_name, "tested": y, "reference": x,
+                   "group": grp, "below_lake_purdy": r.gage_id in BELOW_PURDY}
+            if j.empty:
+                row.update({"n_days": 0, "verdict": "insufficient data"})
+            else:
+                row.update(criteria.evaluate(j[y], j[x], MARGINS[(y, x)], n_boot=n_boot))
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def summary_md(m: dict, sh: pd.DataFrame, sd: pd.DataFrame, boot: pd.DataFrame, tost: pd.DataFrame,
-               period: tuple) -> str:
+               period: tuple, sim: pd.DataFrame | None = None) -> str:
     def med(df, y, x, col):
         v = df[(df.tested == y) & (df.reference == x)][col]
         return f"{v.median():.3f}" if v.notna().any() else "n/a"
@@ -237,6 +261,21 @@ def summary_md(m: dict, sh: pd.DataFrame, sd: pd.DataFrame, boot: pd.DataFrame, 
                 lines.append(f"- {LABEL[y]} vs {LABEL[x]} within +/-{TOST_MARGIN[(y, x)]:.0%}: "
                              f"{int(g.equivalent.astype(bool).sum())} of {len(g)} gages equivalent "
                              "(gages with >= 3 complete water years)")
+    if sim is not None and not sim.empty:
+        lines += ["", "Similarity verdict (docs/06-similarity-criteria.md: volume, high, mid and low "
+                  "flow all equivalent). Outlet and headwater gages are independent of each other; "
+                  "nested gages share drainage area and are not independent evidence:", "",
+                  "| comparison | outlet | headwater | nested |", "|---|---|---|---|"]
+        for (y, x), g in sim.groupby(["tested", "reference"], sort=False):
+            cells = []
+            for grp in ("outlet", "headwater", "nested"):
+                v = g[g.group == grp].verdict.value_counts()
+                cells.append(", ".join(f"{n} {k}" for k, n in v.items()) or "-")
+            lines.append(f"| {LABEL[y]} vs {LABEL[x]} | " + " | ".join(cells) + " |")
+        a = sim[(sim.tested == "troute") & (sim.reference == "nwm") & ~sim.below_lake_purdy]
+        if len(a):
+            lines += ["", f"t-route vs NWM at the {len(a)} gages not below Lake Purdy: "
+                      + ", ".join(f"{n} {k}" for k, n in a.verdict.value_counts().items())]
     return "\n".join(lines) + "\n"
 
 
@@ -280,16 +319,21 @@ def main() -> None:
     sh = pd.concat([pd.DataFrame(rep), sh], ignore_index=True)
     boot = bootstrap(daily, gr, a.boot)
     tost = tost_table(daily, gr)
+    sim = similarity_table(daily, gr, a.boot)
 
     sh.to_csv(out / "stats_hourly.csv", index=False, float_format="%.5g")
     sd.to_csv(out / "stats_daily.csv", index=False, float_format="%.5g")
     boot.to_csv(out / "bootstrap_daily.csv", index=False, float_format="%.5g")
     tost.to_csv(out / "tost_annual.csv", index=False, float_format="%.5g")
+    sim.to_csv(out / "similarity.csv", index=False, float_format="%.5g")
+    for y, x in PAIRS:
+        regime_figure(sim[(sim.tested == y) & (sim.reference == x)], out / f"similarity_{y}_vs_{x}.png",
+                      f"{LABEL[y]} vs {LABEL[x]}: similarity by flow regime", LABEL[x])
     fig_reproduction(hourly, gr, m["outlets"], out / "troute_vs_nwm_outlets.png")
     fig_ccc(boot, gr, out / "ccc_vs_usgs_by_gage.png")
     fig_hydrographs(hourly, gr, m["outlets"], out / "hydrographs_outlets.png")
-    md = summary_md(m, sh[sh.scale == "hourly"], sd, boot, tost, (t0, t1))
-    (out / "summary.md").write_text(md)
+    md = summary_md(m, sh[sh.scale == "hourly"], sd, boot, tost, (t0, t1), sim)
+    (out / "summary.md").write_text(md, encoding="utf-8")
     print(md)
     print(f"wrote {out}")
 
