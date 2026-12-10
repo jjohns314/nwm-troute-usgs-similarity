@@ -39,7 +39,12 @@ def main() -> None:
 
     parts = []
     for f in files:
-        with xr.open_dataset(f) as ds:
+        try:
+            ds = xr.open_dataset(f)
+        except Exception as e:            # e.g. a file truncated when a run was killed
+            print(f"warning: skipping unreadable {f.name} ({type(e).__name__}); resume the run to rewrite it")
+            continue
+        with ds:
             flow = ds["flow"]
             if keep is not None:
                 flow = flow.sel(feature_id=[k for k in keep if k in ds.feature_id.values])
@@ -48,7 +53,7 @@ def main() -> None:
     out = pd.concat(parts)
     out.index = pd.DatetimeIndex(out.index).tz_localize("UTC")
     out.index.name = "time"
-    # a resumed run repeats the loop it stopped in: keep the later values
+    # a resumed run rewrites the loop it stopped in: keep the later values
     out = out[~out.index.duplicated(keep="last")].sort_index()
     out.columns = out.columns.astype(str)
     out = out.astype("float32")

@@ -34,12 +34,12 @@ All figures are also bundled in one page you can open in a browser:
   The two components add up to the outlet streamflow within ±0.25% over 44
   years; the stored `q_lateral` is rounded to 0.1 m³/s, is zero 90–93% of
   hours, and loses 15–31% of the water. [results/tables/lateral_summary.csv](results/tables/lateral_summary.csv)
-- **NWM v3.0 retrospective vs USGS, daily, 1979–2023.** Lin's CCC (log flows)
-  is 0.83–0.86 at the three outlets and 0.84 (median) over 18 gages. At the
+- **NWM v3.0 retrospective vs USGS, daily, 1979–2023.** Lin's CCC (log flows,
+  each gage on its own) is 0.84–0.85 at the three outlets and 0.84 (median) over 18 gages. At the
   Cahaba outlet (Centreville) the typical day is unbiased (×1.02,
   95% CI ×0.99–1.05) and water-year mean flows are statistically equivalent
   to USGS within ±20%. Mulberry Creek runs low (×0.80), Walnut Creek high
-  (×1.57). Day-to-day scatter is wide: at the outlets 95% of days fall
+  (×1.55). Day-to-day scatter is wide: at the outlets 95% of days fall
   between about ×0.3 and ×4 of USGS. Annual volumes are equivalent within ±20% at
   9 of 18 gages. [docs/04-results.md](docs/04-results.md)
 - **By the similarity rule (docs/06), the NWM retrospective is similar to
@@ -52,10 +52,13 @@ All figures are also bundled in one page you can open in a browser:
   [docs/06-similarity-criteria.md](docs/06-similarity-criteria.md)
 - **On the upper Cahaba mainstem (Cahaba Heights, Hoover, Acton) the NWM is
   1.8–3× too high on a typical day but close on annual volume** (water-year
-  means within ±13%). The excess is at low flow. This pattern fits water
+  means within ±12%). The excess is at low flow. This pattern fits water
   withdrawals that the NWM does not model, but that has not been checked.
-- **One 18-hour t-route run (2026-04-30 00Z) vs USGS:** pooled CCC 0.88
-  (95% CI 0.77–0.92), bias −18%. Most of the gap at individual gages traces
+- **One 18-hour t-route run (2026-04-30 00Z) vs USGS:** bias −18% over 18
+  gages, but at each outlet t-route is far off (61% low at Centreville, 2.3×
+  and 1.75× high at Mulberry and Walnut), so the per-gage CCC is about zero.
+  (A CCC pooled over all gages, 0.88, only reflects that big rivers carry more
+  water than small ones.) Most of the gap at individual gages traces
   back to the NWM short-range forcing (late peaks, high bias at Mulberry and
   Walnut) and to t-route's warm start on the large Cahaba reaches, not to
   t-route's routing. An 18-hour window is too short to call two models
@@ -74,7 +77,9 @@ scripts/analysis/        retrospective vs USGS; similarity verdict by flow regim
 scripts/charts/          builds results/charts/streamflow_comparison_charts.html
 scripts/longrun/         long t-route run: prepare, check, install, run, resume, collect, compare
 results/                 tables (CSV), figures (PNG), the HTML chart page (in git)
-tests/                   pytest: statistics, similarity rule, run-folder build, collect + compare
+data_small/              gage-reach copies of the 2026-04-30 event inputs (in git, 40 kB)
+tests/                   pytest on synthetic data: statistics, similarity rule, run-folder
+                         build, resume, collect + compare (runs on GitHub on every push)
 data/   runs/            large inputs and t-route runs (not in git)
 ```
 
@@ -93,7 +98,7 @@ already has it:
 
 ```bash
 uv run python scripts/fetch/fetch_mask_chrtout.py   # NWM v3.0 retrospective, 2,029 reaches, 1979-2023 hourly
-uv run python scripts/fetch/fetch_usgs.py           # USGS daily + 15-min discharge, 19 gages
+uv run python scripts/fetch/fetch_usgs.py           # USGS daily + 15-min discharge, 19 gages (--refresh to update)
 # or: export SIMILARITY_DATA=/path/to/existing/data
 ```
 
@@ -104,8 +109,7 @@ uv run python scripts/checks/check_gages.py
 uv run python scripts/checks/check_inputs.py
 uv run python scripts/analysis/retro_vs_usgs.py
 uv run python scripts/analysis/similarity_verdict.py
-uv run python scripts/analysis/troute_event_vs_usgs.py   # needs data/t_route/ (see docs/01-data.md)
-uv run python scripts/fetch/fetch_nwm_short_range.py      # only while the cycle is still on NODD
+uv run python scripts/analysis/troute_event_vs_usgs.py   # event inputs from data_small/
 uv run python scripts/analysis/three_way_event.py
 uv run python scripts/charts/build_charts_html.py
 uv run pytest

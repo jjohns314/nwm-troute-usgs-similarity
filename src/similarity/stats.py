@@ -173,17 +173,24 @@ def tost_log_ratio(y_blocks: np.ndarray, x_blocks: np.ndarray, margin: float = 0
     """
     from scipy import stats
 
-    d = np.log(np.asarray(y_blocks, float) / np.asarray(x_blocks, float))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        d = np.log(np.asarray(y_blocks, float) / np.asarray(x_blocks, float))
+    d = d[np.isfinite(d)]
     n = len(d)
     if n < 3:
         return {"n_blocks": n}
     m, se = d.mean(), d.std(ddof=1) / np.sqrt(n)
     delta = np.log(1 + margin)
-    t_lo, t_hi = (m + delta) / se, (m - delta) / se
-    p_lo = 1 - stats.t.cdf(t_lo, n - 1)   # H0: mean <= -delta
-    p_hi = stats.t.cdf(t_hi, n - 1)       # H0: mean >= +delta
-    ci = stats.t.interval(1 - 2 * alpha, n - 1, loc=m, scale=se)
-    p = max(p_lo, p_hi)
+    if se <= 1e-12 * max(1.0, abs(m)):
+        # every block has the same ratio: the interval is that ratio
+        ci = (m, m)
+        p = 0.0 if abs(m) < delta else 1.0
+    else:
+        t_lo, t_hi = (m + delta) / se, (m - delta) / se
+        p_lo = 1 - stats.t.cdf(t_lo, n - 1)   # H0: mean <= -delta
+        p_hi = stats.t.cdf(t_hi, n - 1)       # H0: mean >= +delta
+        ci = stats.t.interval(1 - 2 * alpha, n - 1, loc=m, scale=se)
+        p = max(p_lo, p_hi)
     return {"n_blocks": n, "mean_ratio": float(np.exp(m)),
             "ci90_lo": float(np.exp(ci[0])), "ci90_hi": float(np.exp(ci[1])),
             "margin": margin, "p_tost": float(p), "equivalent": bool(p < alpha)}

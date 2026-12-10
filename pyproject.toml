@@ -4,15 +4,19 @@ version = "0.1.0"
 description = "Show whether NWM, t-route and USGS streamflow are statistically similar (Alabama test basins)"
 readme = "README.md"
 requires-python = ">=3.11"
+# Lower bounds are what streamflow-getter (below) requires anyway; uv.lock pins
+# the exact versions this was run with.
 dependencies = [
+    "dask>=2025.1",
     "matplotlib>=3.9",
     "netCDF4>=1.7",
     "numpy>=2.0",
-    "pandas>=2.2",
+    "pandas>=3.0.6",
     "pyarrow>=17",
     "scipy>=1.13",
-    "xarray>=2024.6",
-    # NWM v3.0 retrospective access (only needed by scripts/fetch/fetch_mask_chrtout.py)
+    "xarray>=2026.9",
+    # NWM v3.0 retrospective access, used by scripts/fetch/fetch_mask_chrtout.py.
+    # Installed for everyone (uv has no per-script extras here); pinned to a commit.
     "streamflow-getter @ git+https://github.com/jameshalgren/streamflow_getter@ca1f199d47490faa734626b976c2157e2376df23",
 ]
 

@@ -65,11 +65,33 @@ def common(frames: dict[str, pd.DataFrame], g: str) -> pd.DataFrame:
     return j[(j > 0).all(axis=1)] if len(j.columns) == 3 else j.iloc[0:0]
 
 
+def pair_rows(frames: dict[str, pd.DataFrame], g: str, y: str, x: str) -> pd.DataFrame:
+    """Rows for one comparison. t-route vs NWM (question A) uses every shared
+    row; the two comparisons against USGS use only rows where all three
+    sources exist, so t-route and NWM are scored on the same days (question B)."""
+    if (y, x) != ("troute", "nwm"):
+        return common(frames, g)
+    if g not in frames[y] or g not in frames[x]:
+        return pd.DataFrame(columns=[y, x])
+    j = pd.concat({y: frames[y][g], x: frames[x][g]}, axis=1).dropna()
+    return j[(j > 0).all(axis=1)]
+
+
+def usgs_daily(gages: list[str], d0, d1, hourly: pd.DataFrame) -> pd.DataFrame:
+    """Published USGS daily means, with gaps filled by UTC-6 daily means of the
+    hourly (15-minute) record. Some gages (02423110, and 02423647 after 2014)
+    have 15-minute data but no published daily values in the run period."""
+    pub = load_usgs("daily", gages, d0, d1)
+    from_iv = daily_mean(hourly, min_hours=20).loc[d0:d1]
+    out = pub.combine_first(from_iv)
+    return out[[g for g in gages if g in out]]
+
+
 def stats_table(frames: dict[str, pd.DataFrame], gr: pd.DataFrame, scale: str) -> pd.DataFrame:
     rows = []
     for _, r in gr.iterrows():
-        j = common(frames, r.gage_id)
         for y, x in PAIRS:
+            j = pair_rows(frames, r.gage_id, y, x)
             s = stats.summarize(j[y], j[x]) if len(j) else {"n": 0}
             rows.append({"scale": scale, "gage_id": r.gage_id, "station_name": r.station_name,
                          "feature_id": r.feature_id, "tested": y, "reference": x, **s})
@@ -82,6 +104,18 @@ def boot_stats(j: pd.DataFrame) -> dict:
     bt, bn = (lt - lu).mean(), (ln - lu).mean()
     return {"ccc_troute": ct, "ccc_nwm": cn, "ccc_diff": ct - cn,
             "bias_troute": bt, "bias_nwm": bn, "absbias_diff": abs(bt) - abs(bn)}
+
+
+def independent_gages() -> list[str]:
+    n = gage_nesting()
+    return list(n[n.is_outlet | n.is_headwater].gage_id)
+
+
+def mean_over_gages(allj: pd.DataFrame) -> dict:
+    """boot_stats at each gage, averaged over gages (a gage with too few days
+    in a bootstrap replicate is left out of that replicate's mean)."""
+    per = [boot_stats(g) for _, g in allj.groupby("gage") if len(g) >= 30]
+    return {k: float(np.mean([p[k] for p in per])) for k in per[0]} if per else {}
 
 
 def bootstrap(frames: dict[str, pd.DataFrame], gr: pd.DataFrame, n: int) -> pd.DataFrame:
@@ -98,30 +132,36 @@ def bootstrap(frames: dict[str, pd.DataFrame], gr: pd.DataFrame, n: int) -> pd.D
             lo, hi = np.nanpercentile(b[k], [5, 95])
             rows.append({"gage_id": r.gage_id, "stat": k, "estimate": est[k], "ci90_lo": lo, "ci90_hi": hi,
                          "n_days": len(j), "n_wy": len(np.unique(stats.water_year(j.index)))})
-    # all gages together: resample water years, keep every gage in a picked year
-    if blocks:
-        allj = pd.concat({g: j for g, j in blocks.items()}, names=["gage", "time"]).reset_index("gage")
+    # Across gages: the MEAN of per-gage statistics over the independent gages
+    # (outlets and headwaters; nested gages share water). Pooling the log flows
+    # of all gages into one CCC would mostly measure that big rivers carry more
+    # water than small ones, and would sit near 1 whatever the agreement.
+    indep = set(independent_gages()) & set(blocks)
+    if len(indep) >= 2:
+        allj = pd.concat({g: blocks[g] for g in indep}, names=["gage", "time"]).reset_index("gage")
         allj["wy"] = stats.water_year(allj.index)
-        b = stats.block_bootstrap(allj, boot_stats, n=n, block="wy")
-        est = boot_stats(allj)
+        b = stats.block_bootstrap(allj, mean_over_gages, n=n, block="wy")
+        est = mean_over_gages(allj)
         for k in est:
             lo, hi = np.nanpercentile(b[k], [5, 95])
             rows.append({"gage_id": "ALL", "stat": k, "estimate": est[k], "ci90_lo": lo, "ci90_hi": hi,
-                         "n_days": len(allj), "n_wy": allj.wy.nunique()})
+                         "n_days": len(allj), "n_wy": allj.wy.nunique(), "n_gages": len(indep)})
     return pd.DataFrame(rows)
 
 
 def tost_table(daily: dict[str, pd.DataFrame], gr: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for _, r in gr.iterrows():
-        j = common(daily, r.gage_id)
-        if j.empty:
-            continue
-        wy = stats.water_year(j.index)
-        counts = pd.Series(wy).value_counts()
-        full = counts[counts >= 330].index           # water years with >= 330 shared days
-        a = j[np.isin(wy, full)].groupby(wy[np.isin(wy, full)]).mean()
         for y, x in PAIRS:
+            # same rows as the other statistics for this pair, but zero-flow days count
+            cols = ["troute", "nwm"] if (y, x) == ("troute", "nwm") else ["troute", "nwm", "usgs"]
+            if any(r.gage_id not in daily[c] for c in cols):
+                continue
+            j = pd.concat({c: daily[c][r.gage_id] for c in cols}, axis=1).dropna()
+            wy = stats.water_year(j.index)
+            counts = pd.Series(wy).value_counts()
+            full = np.isin(wy, counts[counts >= 330].index)   # water years with >= 330 shared days
+            a = j[full].groupby(wy[full]).mean()
             t = stats.tost_log_ratio(a[y].values, a[x].values, margin=TOST_MARGIN[(y, x)])
             rows.append({"gage_id": r.gage_id, "station_name": r.station_name, "tested": y,
                          "reference": x, **t})
@@ -134,7 +174,7 @@ def fig_ccc(boot: pd.DataFrame, gr: pd.DataFrame, out: Path) -> None:
     if not order:
         return
     names = gr.set_index("gage_id").station_name.to_dict()
-    names["ALL"] = "All gages (pooled)"
+    names["ALL"] = "Mean, independent gages"
     fig, ax = plt.subplots(figsize=(7.5, 0.38 * len(order) + 1.4))
     for k, (stat, src, dy) in enumerate([("ccc_troute", "troute", -0.15), ("ccc_nwm", "nwm", 0.15)]):
         s = b[b.stat == stat].set_index("gage_id").reindex(order)
@@ -215,9 +255,9 @@ def similarity_table(daily: dict[str, pd.DataFrame], gr: pd.DataFrame, n_boot: i
     nest = gage_nesting().set_index("gage_id")
     rows = []
     for _, r in gr.iterrows():
-        j = common(daily, r.gage_id)
         grp = group_of(nest.loc[r.gage_id])
         for y, x in PAIRS:
+            j = pair_rows(daily, r.gage_id, y, x)
             row = {"gage_id": r.gage_id, "station_name": r.station_name, "tested": y, "reference": x,
                    "group": grp, "below_lake_purdy": r.gage_id in BELOW_PURDY}
             if j.empty:
@@ -246,7 +286,8 @@ def summary_md(m: dict, sh: pd.DataFrame, sd: pd.DataFrame, boot: pd.DataFrame, 
                          f"{med(df, y, x, 'bias_ratio')} | {med(df, y, x, 'kge')} | {len(d)} |")
     a = boot[boot.gage_id == "ALL"].set_index("stat") if not boot.empty else pd.DataFrame()
     if not a.empty:
-        lines += ["", "Pooled water-year bootstrap (daily, 90% intervals):", "",
+        lines += ["", f"Mean over the {int(a.n_gages.iloc[0])} independent gages (outlets and headwaters), "
+                  "water-year bootstrap (daily, 90% intervals):", "",
                   f"- CCC t-route vs USGS {a.estimate.ccc_troute:.3f} "
                   f"({a.ci90_lo.ccc_troute:.3f} to {a.ci90_hi.ccc_troute:.3f}); "
                   f"NWM vs USGS {a.estimate.ccc_nwm:.3f} ({a.ci90_lo.ccc_nwm:.3f} to {a.ci90_hi.ccc_nwm:.3f})",
@@ -303,20 +344,14 @@ def main() -> None:
     usgs_h = load_usgs("instantaneous", list(gr.gage_id), t0, t1)
     hourly = {"troute": tr, "nwm": nwm, "usgs": usgs_h}
 
-    d0, d1 = (t0 + pd.Timedelta(hours=6)).floor("D") + pd.Timedelta(days=1), (t1 - pd.Timedelta(hours=6)).floor("D") - pd.Timedelta(days=1)
+    # local (UTC-6) days fully inside [t0, t1]; daily_mean's min_hours drops partial ones anyway
+    d0 = (t0 - pd.Timedelta(hours=6)).ceil("D")
+    d1 = (t1 - pd.Timedelta(hours=6)).floor("D") - pd.Timedelta(days=1)
     daily = {"troute": daily_mean(tr).loc[d0:d1], "nwm": daily_mean(nwm).loc[d0:d1],
-             "usgs": load_usgs("daily", list(gr.gage_id), d0, d1)}
+             "usgs": usgs_daily(list(gr.gage_id), d0, d1, usgs_h)}
 
     sh = stats_table(hourly, gr, "hourly")
     sd = stats_table(daily, gr, "daily")
-    # A: reproduction is judged on every hour t-route and NWM share, not only USGS hours
-    rep = []
-    for _, r in gr.iterrows():
-        if r.gage_id in tr and r.gage_id in nwm:
-            rep.append({"scale": "hourly_all", "gage_id": r.gage_id, "station_name": r.station_name,
-                        "feature_id": r.feature_id, "tested": "troute", "reference": "nwm",
-                        **stats.summarize(tr[r.gage_id], nwm[r.gage_id])})
-    sh = pd.concat([pd.DataFrame(rep), sh], ignore_index=True)
     boot = bootstrap(daily, gr, a.boot)
     tost = tost_table(daily, gr)
     sim = similarity_table(daily, gr, a.boot)
@@ -332,7 +367,7 @@ def main() -> None:
     fig_reproduction(hourly, gr, m["outlets"], out / "troute_vs_nwm_outlets.png")
     fig_ccc(boot, gr, out / "ccc_vs_usgs_by_gage.png")
     fig_hydrographs(hourly, gr, m["outlets"], out / "hydrographs_outlets.png")
-    md = summary_md(m, sh[sh.scale == "hourly"], sd, boot, tost, (t0, t1), sim)
+    md = summary_md(m, sh, sd, boot, tost, (t0, t1), sim)
     (out / "summary.md").write_text(md, encoding="utf-8")
     print(md)
     print(f"wrote {out}")

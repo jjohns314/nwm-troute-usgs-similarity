@@ -12,7 +12,7 @@ Gage groups do not overlap within themselves: `outlet` = the 3 basin outlets, `h
 | 02408150 WALNUT CREEK ABOVE CLANTON,  | outlet | ×1.21 inconclusive | ×1.18 inconclusive | ×1.37 different | ×2.20 different | **not similar** |
 | 02422500 MULBERRY CREEK AT JONES AL | outlet | ×0.84 inconclusive | ×1.02 equivalent | ×0.79 inconclusive | ×0.75 equivalent | **inconclusive** |
 | 02423110 CAHABA RIVER NEAR TRUSSVILLE | headwater | n/a | n/a | n/a | n/a | **insufficient data** |
-| 02423130 CAHABA RIVER AT TRUSSVILLE,  | nested | ×0.83 inconclusive | ×0.96 equivalent | ×0.68 different | ×2.30 different | **not similar** |
+| 02423130 CAHABA RIVER AT TRUSSVILLE,  | nested | ×0.84 inconclusive | ×0.96 equivalent | ×0.68 different | ×2.30 different | **not similar** |
 | 02423160 CAHABA RIVER NEAR WHITES CHA | nested | ×0.89 inconclusive | ×0.98 equivalent | ×0.84 inconclusive | ×1.39 inconclusive | **inconclusive** |
 | 02423380 CAHABA RIVER NEAR MOUNTAIN B | nested | ×0.69 different | ×0.76 different | ×0.67 different | ×1.73 different | **not similar** |
 | 02423397 LITTLE CAHABA RIVER BELOW LE | headwater | ×1.09 equivalent | ×1.12 equivalent | ×1.09 equivalent | ×1.50 inconclusive | **inconclusive** |

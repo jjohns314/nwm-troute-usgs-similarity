@@ -1,0 +1,18 @@
+# Runs the test suite on every push and pull request. Needs no data: the
+# long-run tests build a small synthetic data folder (tests/synthetic_data.py).
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install (exact versions from uv.lock)
+        run: uv sync --locked
+      - name: Run tests
+        run: uv run pytest -q

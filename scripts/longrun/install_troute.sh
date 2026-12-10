@@ -26,8 +26,9 @@ fi
 # native build (Ubuntu/Debian)
 sudo apt-get update
 sudo apt-get install -y build-essential gfortran libnetcdf-dev libnetcdff-dev python3-venv python3-dev git
-NETCDF_MOD="$(dirname "$(find /usr -name netcdf.mod 2>/dev/null | head -1)")"
-[[ -n "$NETCDF_MOD" ]] || { echo "netcdf.mod not found; install libnetcdff-dev"; exit 1; }
+NETCDF_MOD_FILE="$(find /usr -name netcdf.mod 2>/dev/null | head -1)"
+[[ -n "$NETCDF_MOD_FILE" ]] || { echo "netcdf.mod not found; install libnetcdff-dev"; exit 1; }
+NETCDF_MOD="$(dirname "$NETCDF_MOD_FILE")"
 
 cd t-route
 command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh

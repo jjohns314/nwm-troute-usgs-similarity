@@ -12,11 +12,20 @@ long-format Parquet file:
 (time = 00:00 UTC on the calendar date of the daily mean; USGS daily means
 are for the local calendar day).
 
-    uv run python scripts/fetch/fetch_usgs.py
+    uv run python scripts/fetch/fetch_usgs.py [--refresh]
+
+Each gage+record is cached in data/usgs_parts/ and skipped on re-runs; use
+--refresh to download everything again (USGS revises recent values and moves
+them from Provisional to Approved, so refresh before a final analysis).
+data/usgs_download.json records when each part was downloaded and how many
+of its values were provisional.
 
 Set USGS_API_KEY to raise the API rate limit (optional).
 """
 
+import argparse
+import email.utils
+import http.client
 import json
 import os
 import sys
@@ -65,8 +74,29 @@ if os.environ.get("USGS_API_KEY"):  # optional; raises the API rate limit
     HEADERS["X-Api-Key"] = os.environ["USGS_API_KEY"]
 
 
+class NoSeries(Exception):
+    """The gage has no series of this kind (not a download problem)."""
+
+
+def retry_after(value: str | None, default: int) -> int:
+    """Seconds to wait from a Retry-After header (seconds or an HTTP date)."""
+    if not value:
+        return default
+    try:
+        return max(1, int(value))
+    except ValueError:
+        try:
+            when = email.utils.parsedate_to_datetime(value)
+            return max(1, int(when.timestamp() - time.time()))
+        except (TypeError, ValueError):
+            return default
+
+
 def get_json(url: str) -> dict:
+    """GET and parse JSON, retrying rate limits, server errors, dropped
+    connections and truncated responses. Never returns a partial page."""
     for attempt in range(15):
+        default = min(60 * (attempt + 1), 900)
         try:
             req = urllib.request.Request(url, headers=HEADERS)
             with urllib.request.urlopen(req, timeout=120) as r:
@@ -74,9 +104,11 @@ def get_json(url: str) -> dict:
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504):
                 raise
-            wait = int(e.headers.get("Retry-After") or min(60 * (attempt + 1), 900))
-        except (urllib.error.URLError, TimeoutError):
-            wait = min(60 * (attempt + 1), 900)
+            wait = retry_after(e.headers.get("Retry-After"), default)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException,
+                json.JSONDecodeError) as e:
+            print(f"  {type(e).__name__}", flush=True)
+            wait = default
         print(f"  retrying in {wait}s", flush=True)
         time.sleep(wait)
     raise SystemExit(f"failed after retries: {url}")
@@ -89,6 +121,8 @@ def iv_start_year(gage: str) -> int:
     meta = get_json(f"{API}/time-series-metadata/items?{q}")
     begins = [f["properties"]["begin"] for f in meta["features"]
               if f["properties"]["computation_identifier"] == "Instantaneous"]
+    if not begins:
+        raise NoSeries
     return int(min(begins)[:4])
 
 
@@ -125,21 +159,30 @@ def fetch_pages(gage: str, collection: str, extra: dict) -> pd.DataFrame:
 
 
 def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--refresh", action="store_true", help="download every gage again, ignoring the cache")
+    a = p.parse_args()
+
     frames = []
     gages = mask_gages()
     print(f"{len(gages)} gaged reaches in the mask", flush=True)
     PARTS.mkdir(parents=True, exist_ok=True)
+    log_file = paths.data_dir() / "usgs_download.json"
+    log = json.loads(log_file.read_text()) if log_file.exists() else {}
     for gage, (site, feature_id) in gages.items():
         name = None
         for record, (collection, extra) in RECORDS.items():
             part = PARTS / f"{gage}_{record}.parquet"
-            if part.exists():
+            if part.exists() and not a.refresh:
                 frames.append(pd.read_parquet(part))
+                log.setdefault(part.name, {"fetched_utc": pd.Timestamp(part.stat().st_mtime, unit="s",
+                                                                        tz="UTC").isoformat(timespec="seconds"),
+                                           "note": "time from file date"})
                 continue
             name = name or station_name(gage)
             try:
                 df = fetch_series(gage, collection, extra)
-            except ValueError:  # no series of this kind at this gage
+            except NoSeries:
                 print(f"  {gage}: no {record} discharge record", flush=True)
                 df = pd.DataFrame(columns=["time", "value", "approval_status", "qualifier"])
             df["time"] = pd.to_datetime(df["time"], utc=True, format="ISO8601")
@@ -152,6 +195,10 @@ def main() -> None:
             df.to_parquet(part.with_suffix(".tmp"), index=False)
             part.with_suffix(".tmp").replace(part)
             frames.append(df)
+            log[part.name] = {"fetched_utc": pd.Timestamp.now("UTC").isoformat(timespec="seconds"),
+                              "rows": int(len(df)),
+                              "provisional": int((df["approval_status"] == "Provisional").sum())}
+            log_file.write_text(json.dumps(log, indent=1, sort_keys=True))
 
     out = pd.concat([f for f in frames if len(f)], ignore_index=True)
     out["discharge_cms"] = out["discharge_cfs"] * CFS_TO_CMS
@@ -162,7 +209,10 @@ def main() -> None:
     out = out.drop_duplicates(["record", "gage_id", "time"])
     out = out.sort_values(["record", "site", "time"], ignore_index=True)
     out.to_parquet(OUT, index=False)
-    print(f"wrote {OUT.name}: {len(out)} rows", flush=True)
+    log["_combined"] = {"written_utc": pd.Timestamp.now("UTC").isoformat(timespec="seconds"),
+                        "rows": int(len(out)), "file": OUT.name}
+    log_file.write_text(json.dumps(log, indent=1, sort_keys=True))
+    print(f"wrote {OUT.name}: {len(out)} rows (download log: {log_file.name})", flush=True)
 
 
 if __name__ == "__main__":

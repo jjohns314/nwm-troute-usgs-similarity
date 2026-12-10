@@ -11,7 +11,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 DOMAIN = REPO / "domain"          # RouteLink subset + mask (small, in git)
 RESULTS = REPO / "results"        # tables and figures (small, in git)
-RUNS = REPO / "runs"              # t-route run folders (large, not in git)
+# t-route run folders (large, not in git); SIMILARITY_RUNS moves them (tests use a temp folder)
+RUNS = Path(os.environ.get("SIMILARITY_RUNS", REPO / "runs"))
+
+
+SMALL = REPO / "data_small"       # small event inputs, gage reaches only (in git)
 
 
 def data_dir() -> Path:
@@ -25,6 +29,13 @@ def chrtout_dir() -> Path:
 
 def usgs_file() -> Path:
     return data_dir() / "usgs_gages_discharge.parquet"
+
+
+def event_input(rel: str) -> Path:
+    """An input of the 2026-04-30 event: the full file under data_dir() if it
+    is there, else the gage-reach copy in data_small/ (same name and layout)."""
+    full = data_dir() / rel
+    return full if full.exists() else SMALL / rel
 
 
 ROUTELINK = DOMAIN / "RouteLink_AL_test.nc"

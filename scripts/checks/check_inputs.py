@@ -18,6 +18,7 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from similarity import paths  # noqa: E402
+from similarity.data import daily_mean, gage_reaches, load_usgs  # noqa: E402
 
 CHRT = paths.chrtout_dir()
 OUT = paths.RESULTS / "tables"
@@ -89,20 +90,20 @@ def skill(sim: pd.Series, obs: pd.Series) -> dict:
 
 
 def streamflow_check() -> pd.DataFrame:
-    usgs = pd.read_parquet(paths.usgs_file())
-    gaged = usgs.drop_duplicates("gage_id")[["gage_id", "station_name", "site", "feature_id"]]
+    # same loaders and conventions as every analysis: approved USGS values,
+    # hourly = mean of 15-min values within 30 min of the hour, UTC-6 days
+    gaged = gage_reaches()
     cols = ["time", *[str(f) for f in gaged.feature_id]]
     sim = pd.concat(read_year("streamflow", y, cols) for y in YEARS)
+    sim_daily = daily_mean(sim)
+    dv_all = load_usgs("daily", list(gaged.gage_id))
+    iv_all = load_usgs("instantaneous", list(gaged.gage_id))
     rows = []
     for g in gaged.itertuples():
         hourly_sim = sim[str(g.feature_id)]
-        u = usgs[usgs.gage_id == g.gage_id]
-        dv = u[u.record == "daily"].set_index("time")["discharge_cms"]
-        iv = (u[u.record == "instantaneous"].set_index("time")["discharge_cms"]
-              .resample("h").mean())
-        # USGS daily means are local (CST) days; approximate with UTC-6 days
-        daily_sim = hourly_sim.tz_convert("Etc/GMT+6").resample("D").mean()
-        daily_sim.index = daily_sim.index.tz_localize(None).tz_localize("UTC")
+        daily_sim = sim_daily[str(g.feature_id)]
+        dv = dv_all[g.gage_id] if g.gage_id in dv_all else pd.Series(dtype=float)
+        iv = iv_all[g.gage_id] if g.gage_id in iv_all else pd.Series(dtype=float)
         for scale, s, o in (("daily", daily_sim, dv), ("hourly", hourly_sim, iv)):
             rows.append({"gage_id": g.gage_id, "station": g.station_name, "basin": g.site,
                          "feature_id": g.feature_id, "scale": scale, **skill(s, o)})

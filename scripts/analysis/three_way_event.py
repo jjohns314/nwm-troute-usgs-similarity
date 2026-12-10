@@ -26,8 +26,8 @@ import xarray as xr  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from similarity import paths  # noqa: E402
+from similarity.data import filter_quality  # noqa: E402
 
-DATA = paths.data_dir()
 T0 = pd.Timestamp("2026-04-30T00:00Z")
 INK, INK2, MUTED, GRID = "#191919", "#666666", "#8d8c87", "#e6e6e6"
 COLOR = {"troute": "#257de0", "nwm": "#f47230", "usgs": "#00b894"}   # same as the long-run figures
@@ -42,12 +42,14 @@ PANELS = [
 
 
 def build() -> tuple[pd.DataFrame, dict]:
-    nwm = pd.read_parquet(DATA / "nwm_operational" / "nwm_short_range_20260430_t00z_gages.parquet")
-    with xr.open_dataset(DATA / "t_route" / "troute_output_202604300000.nc") as ds:
+    nwm = pd.read_parquet(paths.event_input("nwm_operational/nwm_short_range_20260430_t00z_gages.parquet"))
+    with xr.open_dataset(paths.event_input("t_route/troute_output_202604300000.nc")) as ds:
         fl = ds.flow.load()
     times = pd.DatetimeIndex(fl.time.values).tz_localize("UTC")
-    u = pd.read_parquet(paths.usgs_file(), filters=[("record", "==", "instantaneous")],
-                        columns=["time", "gage_id", "discharge_cms"])
+    # 2026 data are all still provisional: keep provisional values, drop flagged ones
+    u = filter_quality(pd.read_parquet(paths.usgs_file(), filters=[("record", "==", "instantaneous")],
+                                       columns=["time", "gage_id", "discharge_cms", "approval_status",
+                                                "qualifier"]), "unflagged")
     u["gage_id"] = u.gage_id.astype(str)
     alltimes = pd.DatetimeIndex([T0]).append(times)
     rows, series = [], {}

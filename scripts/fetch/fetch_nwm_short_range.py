@@ -8,11 +8,15 @@ reference_time, valid_time, lead_h, product, feature_id, gage_id, streamflow.
     uv run python scripts/fetch/fetch_nwm_short_range.py [YYYYMMDD] [HH]
     (default 20260430 00, the cycle the 2026-04-30 t-route run was forced with)
 
-Note: NODD keeps only recent days of operational output on
-noaa-nwm-pds; older cycles have to come from the Google Cloud archive.
+Sources, tried in order: NODD on AWS (noaa-nwm-pds, recent days only), then
+the NODD archive on Google Cloud (national-water-model, which keeps older
+cycles). The gage-level result for 2026-04-30 00Z is committed in
+data_small/, so this download is only needed for other cycles.
 """
 
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -28,7 +32,32 @@ CYC = sys.argv[2] if len(sys.argv) > 2 else "00"
 DL = paths.data_dir() / "nwm_operational" / f"raw_{DAY}_t{CYC}z"
 RL = paths.ROUTELINK
 OUT = paths.data_dir() / "nwm_operational" / f"nwm_short_range_{DAY}_t{CYC}z_gages.parquet"
-BASE = "https://noaa-nwm-pds.s3.amazonaws.com"
+SOURCES = ("https://noaa-nwm-pds.s3.amazonaws.com",
+           "https://storage.googleapis.com/national-water-model")
+HEADERS = {"User-Agent": "nwm-troute-usgs-similarity"}
+
+
+def download(key: str, local: Path) -> None:
+    """Fetch key from the first source that has it, retrying transient errors."""
+    tried = []
+    for base in SOURCES:
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(f"{base}/{key}", headers=HEADERS)
+                with urllib.request.urlopen(req, timeout=300) as r, open(local.with_suffix(".part"), "wb") as f:
+                    f.write(r.read())
+                local.with_suffix(".part").replace(local)
+                return
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 404):          # not at this source: try the next one
+                    tried.append(f"{base} ({e.code})")
+                    break
+                wait = 30 * (attempt + 1)
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+                wait = 30 * (attempt + 1)
+            print(f"  retrying {Path(key).name} in {wait}s", flush=True)
+            time.sleep(wait)
+    raise SystemExit(f"{key} not found at: {', '.join(tried) or 'any source'}")
 
 
 def files():
@@ -47,10 +76,7 @@ def main():
     for lead, product, key in files():
         local = DL / Path(key).name
         if not local.exists():
-            req = urllib.request.Request(f"{BASE}/{key}", headers={"User-Agent": "nwm-troute-usgs-similarity"})
-            with urllib.request.urlopen(req, timeout=300) as r, open(local.with_suffix(".part"), "wb") as f:
-                f.write(r.read())
-            local.with_suffix(".part").replace(local)
+            download(key, local)
         with xr.open_dataset(local, engine="netcdf4") as ds:
             valid = pd.to_datetime(ds.attrs["model_output_valid_time"].replace("_", " "), utc=True)
             ref = pd.to_datetime(ds.attrs["model_initialization_time"].replace("_", " "), utc=True)

@@ -104,7 +104,10 @@ def main() -> None:
         row = {"gage_id": r.gage_id, "station_name": r.station_name, "group": group_of(r),
                "n_upstream_gages": r.n_upstream_gages}
         if r.gage_id in usgs:
-            row["usgs_days_dropped_quality"] = int(usgs_all[r.gage_id].notna().sum() - usgs[r.gage_id].notna().sum())
+            # count only days the comparison could have used (where the NWM has a value)
+            on = nwm[r.gage_id].dropna().index
+            row["usgs_days_dropped_quality"] = int(usgs_all[r.gage_id].reindex(on).notna().sum()
+                                                   - usgs[r.gage_id].reindex(on).notna().sum())
             row.update(criteria.evaluate(nwm[r.gage_id], usgs[r.gage_id], criteria.MODEL_VS_OBS, n_boot=a.boot))
         else:
             row["verdict"] = "insufficient data"

@@ -26,6 +26,7 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from similarity import paths  # noqa: E402
+from similarity.data import filter_quality  # noqa: E402
 
 TEMPLATE = Path(__file__).with_name("charts_template.html")
 FIG = paths.RESULTS / "figures"
@@ -33,10 +34,11 @@ T0 = pd.Timestamp("2026-04-30T00:00Z")
 
 
 def heatmap_data() -> list[dict]:
-    with xr.open_dataset(paths.data_dir() / "t_route" / "troute_output_202604300000.nc") as ds:
+    with xr.open_dataset(paths.event_input("t_route/troute_output_202604300000.nc")) as ds:
         fl = ds.flow.load()
     times = pd.DatetimeIndex(fl.time.values).tz_localize("UTC")
-    u = pd.read_parquet(paths.usgs_file())
+    # 2026 data are all still provisional: keep provisional values, drop flagged ones
+    u = filter_quality(pd.read_parquet(paths.usgs_file()), "unflagged")
     out = []
     for g in u.drop_duplicates("gage_id").itertuples():
         iv = (u[(u.gage_id == g.gage_id) & (u.record == "instantaneous")].set_index("time")
@@ -54,7 +56,7 @@ def heatmap_data() -> list[dict]:
         keep = [(t, v) for t, v in zip(ivt, ivv) if v is not None]   # only real readings
         out.append({"id": str(g.gage_id), "basin": str(g.site).replace("_", " "), "tr": r(sim), "us": r(obs),
                     "ivt": [k[0] for k in keep], "iv": [k[1] for k in keep]})
-    out.sort(key=lambda d: -np.nanmean([v for v in d["us"] if v]))
+    out.sort(key=lambda d: -np.nanmean([v for v in d["us"] if v is not None]))
     return out
 
 

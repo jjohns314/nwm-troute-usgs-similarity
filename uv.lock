@@ -1531,6 +1531,7 @@ name = "nwm-troute-usgs-similarity"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "dask" },
     { name = "matplotlib" },
     { name = "netcdf4" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -1551,14 +1552,15 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dask", specifier = ">=2025.1" },
     { name = "matplotlib", specifier = ">=3.9" },
     { name = "netcdf4", specifier = ">=1.7" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "pandas", specifier = ">=2.2" },
+    { name = "pandas", specifier = ">=3.0.6" },
     { name = "pyarrow", specifier = ">=17" },
     { name = "scipy", specifier = ">=1.13" },
     { name = "streamflow-getter", git = "https://github.com/jameshalgren/streamflow_getter?rev=ca1f199d47490faa734626b976c2157e2376df23" },
-    { name = "xarray", specifier = ">=2024.6" },
+    { name = "xarray", specifier = ">=2026.9" },
 ]
 
 [package.metadata.requires-dev]

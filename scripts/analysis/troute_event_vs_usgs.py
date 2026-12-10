@@ -27,12 +27,12 @@ import xarray as xr  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from similarity import paths  # noqa: E402
+from similarity.data import filter_quality  # noqa: E402
 from similarity import stats as S  # noqa: E402
 
-DATA = paths.data_dir()
 OUT = paths.RESULTS / "figures"
-NC = DATA / "t_route" / "troute_output_202604300000.nc"
-PQ = DATA / "t_route" / "converted_troute_output_202604300000.parquet"
+NC = paths.event_input("t_route/troute_output_202604300000.nc")
+PQ = paths.event_input("t_route/converted_troute_output_202604300000.parquet")
 RNG = np.random.default_rng(42)
 
 INK, INK2, MUTED, GRID, SURF = "#191919", "#666666", "#8d8c87", "#e6e6e6", "#ffffff"
@@ -44,7 +44,8 @@ OUTLETS = {"02424000": "Cahaba River", "02422500": "Mulberry Creek", "02408150":
 def paired() -> tuple[pd.DataFrame, pd.DataFrame]:
     with xr.open_dataset(NC) as ds:
         flow = ds["flow"].load()
-    usgs = pd.read_parquet(paths.usgs_file())
+    # 2026 data are all still provisional: keep provisional values, drop flagged ones
+    usgs = filter_quality(pd.read_parquet(paths.usgs_file()), "unflagged")
     pq = pd.read_parquet(PQ)
     gages = usgs.drop_duplicates("gage_id")[["gage_id", "feature_id"]]
     times = pd.DatetimeIndex(flow.time.values).tz_localize("UTC")  # reference time is UTC

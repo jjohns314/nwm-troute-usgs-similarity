@@ -67,8 +67,17 @@ Output is one long table:
 discharge_cms, approval_status, qualifier`, where `record` is
 `instantaneous` or `daily`. Set `USGS_API_KEY` to raise the rate limit.
 
+Each gage and record is cached in `usgs_parts/`, and re-runs skip cached
+parts. USGS keeps revising recent values (Provisional becomes Approved), so
+run with `--refresh` before a final analysis. `usgs_download.json` records
+when each part was downloaded and how many of its values were provisional:
+cite that date with any result. The copy used for the results in this repo
+was downloaded on 2026-11-24.
+
 The loaders (`similarity.data.load_usgs`) keep only **Approved** values with
-no estimated, equipment, maintenance, ice or backwater qualifier; `REVISED`
+no estimated, equipment, maintenance, ice, backwater or unavailable
+qualifier (`quality="unflagged"` keeps provisional values, for recent
+events; `quality="all"` keeps everything); `REVISED`
 and `ZEROFLOW` values are kept. That drops 3.8% of gage-days (4,687
 provisional, the rest mostly estimated). `quality="all"` keeps everything.
 
@@ -79,9 +88,11 @@ so it drops out of the daily comparisons.
 
 `scripts/fetch/fetch_nwm_short_range.py` downloads the 2026-04-30 00Z
 short-range channel files (f001–f018) and the analysis-and-assimilation file
-at the cycle time (tm00) from NODD (`noaa-nwm-pds` on AWS), and keeps the 19
-gage reaches. NODD only keeps recent days, so older cycles must come from the
-Google Cloud archive. The `analysis_assim` value at t0 nudges toward the USGS
+at the cycle time (tm00) and keeps the 19 gage reaches. It tries NODD on AWS
+(`noaa-nwm-pds`, recent days only) and then the NODD archive on Google Cloud
+(`national-water-model`), which still has the 2026-04-30 cycle. The
+gage-level result is also in `data_small/`, so the event analyses do not
+need this download. The `analysis_assim` value at t0 nudges toward the USGS
 gage, which is why it starts close to USGS.
 
 ## t-route output for 2026-04-30

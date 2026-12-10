@@ -5,8 +5,11 @@ Time conventions
 - NWM / t-route streamflow at valid time v is the channel state at v.
 - USGS instantaneous (15-min) values are averaged over [v - 30 min, v + 30 min)
   to give an hourly value at v.
-- USGS daily values are local-calendar-day means (Alabama: CST/CDT). Model
-  daily means use UTC-6 days, which is within an hour of the USGS day.
+- USGS daily values are means over local *standard-time* days (UTC-6 all
+  year in Alabama; rebuilding them from the 15-minute record matches
+  UTC-6 days better than America/Chicago days with daylight time).
+- Model daily means (daily_mean) average the instantaneous values stamped
+  00:00-23:00 UTC-6, i.e. 24 samples spanning the same local day.
 """
 
 from __future__ import annotations
@@ -88,13 +91,33 @@ def gage_nesting() -> pd.DataFrame:
 BAD_QUALIFIERS = ("ESTIMATED", "EQUIP", "MAINT", "UNAVAIL", "ICE", "BACKWATER")
 
 
-def quality_mask(approval_status: pd.Series, qualifier: pd.Series) -> pd.Series:
-    """True for USGS values that are Approved and carry none of BAD_QUALIFIERS."""
+QUALITY_LEVELS = ("approved", "unflagged", "all")
+
+
+def quality_mask(approval_status: pd.Series, qualifier: pd.Series,
+                 quality: str = "approved") -> pd.Series:
+    """Which USGS values to keep.
+
+    "approved": Approved and none of BAD_QUALIFIERS (the default for analyses
+    of past years); "unflagged": none of BAD_QUALIFIERS, provisional allowed
+    (for recent events, where every value is still provisional); "all".
+    """
+    if quality not in QUALITY_LEVELS:
+        raise ValueError(f"quality must be one of {QUALITY_LEVELS}")
+    keep = np.ones(len(qualifier), dtype=bool)
+    if quality == "all":
+        return pd.Series(keep, index=qualifier.index)
     q = qualifier.astype(str).str.upper()
-    bad = np.zeros(len(q), dtype=bool)
     for flag in BAD_QUALIFIERS:
-        bad |= q.str.contains(flag, regex=False).to_numpy()
-    return pd.Series((approval_status.astype(str) == "Approved").to_numpy() & ~bad, index=qualifier.index)
+        keep &= ~q.str.contains(flag, regex=False).to_numpy()
+    if quality == "approved":
+        keep &= (approval_status.astype(str) == "Approved").to_numpy()
+    return pd.Series(keep, index=qualifier.index)
+
+
+def filter_quality(usgs_long: pd.DataFrame, quality: str = "approved") -> pd.DataFrame:
+    """Apply quality_mask to a long USGS table (rows of the parquet file)."""
+    return usgs_long[quality_mask(usgs_long.approval_status, usgs_long.qualifier, quality).to_numpy()]
 
 
 def load_usgs(record: str = "instantaneous", gages: list[str] | None = None,
@@ -105,21 +128,15 @@ def load_usgs(record: str = "instantaneous", gages: list[str] | None = None,
     30 min of the hour); record="daily" returns the published daily means with
     a midnight-UTC date index (the date is the local calendar day).
 
-    quality="approved" (default) keeps only Approved values without an
-    estimated / equipment / maintenance qualifier (see BAD_QUALIFIERS);
-    quality="all" keeps everything, including provisional data.
+    quality: see quality_mask ("approved" default, "unflagged", "all").
     """
     filters = [("record", "==", record)]
     if gages:
         filters.append(("gage_id", "in", list(gages)))
-    cols = ["time", "gage_id", "discharge_cms"]
-    if quality == "approved":
-        cols += ["approval_status", "qualifier"]
-    elif quality != "all":
-        raise ValueError("quality must be 'approved' or 'all'")
-    u = pd.read_parquet(paths.usgs_file(), columns=cols, filters=filters)
-    if quality == "approved":
-        u = u[quality_mask(u.approval_status, u.qualifier).to_numpy()]
+    if quality not in QUALITY_LEVELS:
+        raise ValueError(f"quality must be one of {QUALITY_LEVELS}")
+    cols = ["time", "gage_id", "discharge_cms", "approval_status", "qualifier"]
+    u = filter_quality(pd.read_parquet(paths.usgs_file(), columns=cols, filters=filters), quality)
     u["gage_id"] = u["gage_id"].astype(str)
     if record == "instantaneous":
         u["time"] = (u["time"] + pd.Timedelta(minutes=30)).dt.floor("h")
@@ -145,6 +162,9 @@ def load_retro(var: str, ids: list[str], start, end) -> pd.DataFrame:
 
 def daily_mean(hourly: pd.DataFrame, min_hours: int = 20) -> pd.DataFrame:
     """Local-day (UTC-6) means of an hourly UTC table; days with < min_hours are NaN.
+
+    For instantaneous model values (NWM / t-route streamflow) this averages the
+    samples stamped 00:00-23:00 local standard time.
 
     The returned index is midnight UTC of the local date, matching load_usgs("daily").
     """

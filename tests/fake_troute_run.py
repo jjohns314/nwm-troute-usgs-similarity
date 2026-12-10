@@ -26,9 +26,12 @@ from similarity import paths  # noqa: E402
 from similarity.data import load_retro  # noqa: E402
 
 
-def make(start: str, end: str, name: str = "fake_troute", loop_hours: int = 168, seed: int = 1) -> Path:
+def make(start: str, end: str, name: str = "fake_troute", loop_hours: int = 168, seed: int = 1,
+         runs_dir: Path | None = None, gage_reaches_only: bool = False) -> Path:
+    """gage_reaches_only writes only the gage reaches and outlets (enough for
+    collect_outputs.py, which keeps only those by default)."""
     start_t, end_t = pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
-    run = paths.RUNS / name
+    run = Path(runs_dir or paths.RUNS) / name
     out = run / "outputs" / "troute"
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*.nc"):
@@ -36,6 +39,11 @@ def make(start: str, end: str, name: str = "fake_troute", loop_hours: int = 168,
     with xr.open_dataset(paths.ROUTELINK) as rl:
         link = rl["link"].values.astype(np.int64)
         to = rl["to"].values.astype(np.int64)
+    outlets = [str(i) for i in link[~np.isin(to, link)]]
+    if gage_reaches_only:
+        with xr.open_dataset(paths.ROUTELINK) as rl:
+            g = pd.Series(rl["gages"].values).str.decode("ascii").str.strip().to_numpy()
+        link = link[(g != "") | ~np.isin(to, link)]
     ids = [str(i) for i in link]
     q = load_retro("streamflow", ids, start_t, end_t + pd.Timedelta(hours=1)).fillna(0)
     q = q.shift(1).bfill()                                # t-route one hour late
@@ -61,7 +69,7 @@ def make(start: str, end: str, name: str = "fake_troute", loop_hours: int = 168,
             nc.file_reference_time = t_loop.strftime("%Y-%m-%d_%H:%M:%S")
     manifest = {"name": name, "start": str(start_t), "end": str(end_t), "hours": hours,
                 "nts": hours * 12, "loop_hours": loop_hours, "reaches": len(link),
-                "outlets": [str(i) for i in link[~np.isin(to, link)]], "fake": True}
+                "outlets": outlets, "fake": True}
     (run / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return run
 

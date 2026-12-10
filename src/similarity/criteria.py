@@ -66,11 +66,11 @@ FDC_EXCEEDANCE = (1, 5, 10, 25, 50, 75, 90, 95, 99)
 
 
 def regime_labels(x: pd.Series) -> np.ndarray:
-    """'high' (exceeded on < 10% of days), 'mid' (10-70%) or 'low' (>= 70%) for each value of x."""
-    exceed = 100 * (1 - x.rank(pct=True, method="average").to_numpy())
-    lab = np.full(len(x), "mid", dtype=object)
-    lab[exceed < 10] = "high"
-    lab[exceed >= 70] = "low"
+    """'high' (top 10% of days), 'mid' (next 60%) or 'low' (bottom 30%) for each value of x."""
+    pct = pd.Series(np.asarray(x, float)).rank(pct=True, method="average").to_numpy()
+    lab = np.full(len(pct), "mid", dtype=object)
+    lab[pct > 0.9] = "high"
+    lab[pct <= 0.3] = "low"
     return lab
 
 
@@ -89,7 +89,9 @@ def _regime_bootstrap(d: np.ndarray, lab: np.ndarray, wy: np.ndarray, n: int, se
     """Geometric-mean ratio per regime and its 90% water-year bootstrap interval.
 
     d = log10(y) - log10(x). Sums and counts per (water year, regime) are
-    precomputed, so each replicate only resamples years.
+    precomputed, so each replicate only resamples years. A regime whose days
+    fall in fewer than 3 water years gets no interval ("insufficient data"),
+    since resampling one or two years cannot show its uncertainty.
     """
     years = np.unique(wy)
     yi = np.searchsorted(years, wy)
@@ -105,16 +107,22 @@ def _regime_bootstrap(d: np.ndarray, lab: np.ndarray, wy: np.ndarray, n: int, se
             continue
         est = sums.sum() / cnts.sum()
         bs = sums[picks].sum(axis=1) / np.where(cnts[picks].sum(axis=1) > 0, cnts[picks].sum(axis=1), np.nan)
-        lo, hi = np.nanpercentile(bs, [5, 95]) if len(years) >= 3 else (np.nan, np.nan)
+        lo, hi = np.nanpercentile(bs, [5, 95]) if (cnts > 0).sum() >= 3 else (np.nan, np.nan)
         out[name] = (10**est, 10**lo, 10**hi, int(cnts.sum()))
     return out
 
 
 def evaluate(y: pd.Series, x: pd.Series, margins: Margins = MODEL_VS_OBS, n_boot: int = 1000,
              seed: int = 0, min_wy_days: int = 330) -> dict:
-    """Apply the four equivalence tests to daily series y (tested) and x (reference)."""
+    """Apply the four equivalence tests to daily series y (tested) and x (reference).
+
+    The volume test uses every shared day, zero flows included (water a model
+    puts in a dry channel counts). The regime tests use log ratios, so they
+    use only days where both flows are positive.
+    """
+    j_all = stats.pair(y, x, positive=False)
     j = stats.pair(y, x)
-    out: dict = {"n_days": len(j)}
+    out: dict = {"n_days": len(j), "n_days_zero_flow": int(len(j_all) - len(j))}
     if len(j) < 30:
         out["verdict"] = "insufficient data"
         return out
@@ -123,10 +131,11 @@ def evaluate(y: pd.Series, x: pd.Series, margins: Margins = MODEL_VS_OBS, n_boot
     d = np.log10(j.y.to_numpy()) - np.log10(j.x.to_numpy())
     lab = regime_labels(np.sqrt(j.x * j.y))
 
-    # 1. volume: water-year means of complete-enough years
-    counts = pd.Series(wy).value_counts()
-    full = np.isin(wy, counts[counts >= min_wy_days].index)
-    ann = j[full].groupby(wy[full]).mean()
+    # 1. volume: water-year means of complete-enough years, zero-flow days included
+    wy_all = stats.water_year(j_all.index)
+    counts = pd.Series(wy_all).value_counts()
+    full = np.isin(wy_all, counts[counts >= min_wy_days].index)
+    ann = j_all[full].groupby(wy_all[full]).mean()
     t = stats.tost_log_ratio(ann.y.values, ann.x.values, margin=margins.volume)
     out["volume_n_wy"] = t["n_blocks"]
     out["volume_ratio"] = t.get("mean_ratio", np.nan)

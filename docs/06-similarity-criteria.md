@@ -26,7 +26,11 @@ between 1/1.2 = 0.83 and 1.2.
 "Shown to be inside" is an equivalence test (TOST at α = 0.05): the 90%
 confidence interval of the ratio must lie wholly inside the margin. The
 interval comes from resampling whole water years (volume: a t-interval on the
-water-year log ratios). Each test comes out one of three ways:
+water-year log ratios). A regime whose days fall in fewer than 3 water years
+gets "insufficient data" rather than an interval: resampling one or two years
+cannot show its uncertainty. The volume test counts zero-flow days (water a
+model puts into a dry channel is real error); the regime tests, which work on
+log ratios, use only days when both flows are positive. Each test comes out one of three ways:
 
 | Result | 90% interval | Meaning |
 |---|---|---|
@@ -82,17 +86,20 @@ against the average of the two methods. `tests/test_criteria.py` checks this.
 ## USGS data quality
 
 Only **Approved** USGS values without an estimated, equipment, maintenance,
-ice or backwater qualifier are used (`data.load_usgs(..., quality="approved")`,
-the default everywhere). `REVISED` and `ZEROFLOW` values are kept: they are
-reviewed values. For the daily record this drops 9,030 of 235,644 gage-days
+ice, backwater or unavailable qualifier are used
+(`data.load_usgs(..., quality="approved")`, the default in every analysis of
+past years). `REVISED` and `ZEROFLOW` values are kept: they are reviewed
+values. The 2026-04-30 event analyses use `quality="unflagged"` (flagged
+values dropped, provisional kept), since every 2026 value is still
+provisional. For the daily record this drops 9,030 of 235,644 gage-days
 (3.8%): 4,687 provisional, the rest estimated or equipment-affected. Pass
 `quality="all"` to include them. Dropping them changes the retrospective
 results only in the third decimal (median daily CCC 0.837 → 0.838).
 
 ## Gages that share water are not independent
 
-Seven Cahaba mainstem gages are on one river, and Centreville has 16 gages
-upstream of it. Counting each gage as a separate success overstates the
+Ten of the gages are on the Cahaba mainstem, one river, and Centreville has
+16 gages upstream of it. Counting each gage as a separate success overstates the
 evidence. `data.gage_nesting()` follows the RouteLink downstream from each gage
 and sorts them into three groups:
 
@@ -141,6 +148,8 @@ Reported in the same tables, for describing and diagnosing:
 - **Walnut** fails at mid (×1.37) and low (×2.20) flow: baseflow is too high.
 - **Upper Cahaba mainstem** (Cahaba Heights, Hoover, Acton, Helena): volume
   equivalent, high flow slightly low or equivalent, low flow ×3–16 too high.
+  (Zero-flow days count in the volume test; they matter at Trussville,
+  where USGS reports zero flow on 398 of the compared days.)
   The flow-duration curves show the NWM at Cahaba Heights and Hoover never
   drops below about 2 m³/s, where USGS drops below 0.1 m³/s:
 

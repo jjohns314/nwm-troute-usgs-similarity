@@ -31,7 +31,11 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 RUN_DIR="$(cd "$RUN_DIR" && pwd)"
 CONFIG=troute.yaml
 if [[ $RESUME -eq 1 ]]; then
-    python3 "$REPO/scripts/longrun/resume_config.py" "$RUN_DIR"
+    if command -v uv >/dev/null 2>&1; then
+        (cd "$REPO" && uv run python scripts/longrun/resume_config.py "$RUN_DIR")
+    else
+        python3 "$REPO/scripts/longrun/resume_config.py" "$RUN_DIR"
+    fi
     CONFIG=troute_resume.yaml
 fi
 
@@ -42,14 +46,14 @@ ulimit -n 10000 2>/dev/null || true
 
 START=$(date +%s)
 if [[ -n "$DOCKER_IMAGE" ]]; then
-    docker run --rm -u "$(id -u):$(id -g)" -v "$RUN_DIR":/work -w /work "$DOCKER_IMAGE" \
+    docker run --rm --ulimit nofile=10000:10000 -u "$(id -u):$(id -g)" -v "$RUN_DIR":/work -w /work "$DOCKER_IMAGE" \
         -f -V4 "$CONFIG" 2>&1 | tee "$LOG"
 else
     (cd "$RUN_DIR" && python3 -m nwm_routing -f -V4 "$CONFIG") 2>&1 | tee "$LOG"
 fi
 echo "t-route finished in $(( ($(date +%s) - START) / 60 )) min"
 
-N_OUT=$(ls "$RUN_DIR"/outputs/troute/troute_output_*.nc 2>/dev/null | wc -l)
+N_OUT=$(find "$RUN_DIR/outputs/troute" -name 'troute_output_*.nc' 2>/dev/null | wc -l)
 echo "$N_OUT output files in outputs/troute/"
 [[ $N_OUT -gt 0 ]] || { echo "no output files: check the log"; exit 1; }
 

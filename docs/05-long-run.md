@@ -165,9 +165,14 @@ If it stops part-way:
 bash scripts/longrun/run_longrun.sh runs/longrun_2014100100_2022100100 --resume [--docker troute]
 ```
 
-`resume_config.py` picks the newest `restart/lite/channel_restart_*`, writes
+`resume_config.py` picks the newest `restart/lite/channel_restart_*` whose
+loop's output file exists and reaches the restart time (t-route writes the
+restart *before* that loop's output, so a run killed in between has a restart
+with no output; resuming from it would silently skip a week). It writes
 `troute_resume.yaml` starting there with the remaining `nts`, and the run
-continues; `collect_outputs.py` keeps the later copy of any repeated hours.
+continues, rewriting any partial output file; `collect_outputs.py` keeps the
+later copy of any repeated hours and skips (with a warning) any file it
+cannot open.
 
 Run time has not been measured. The network is small (2,029 reaches), so the
 routing itself should take minutes; reading 70,000 forcing files is likely
@@ -183,9 +188,9 @@ Writes `results/longrun/<name>/`:
 
 | File | Contents |
 |---|---|
-| `summary.md` | Median CCC / bias / KGE per comparison, the pooled bootstrap of the CCC difference, TOST counts |
-| `stats_hourly.csv`, `stats_daily.csv` | Every statistic for t-route vs NWM, t-route vs USGS, NWM vs USGS at each gage. `scale = hourly_all` rows use every shared t-route/NWM hour; the other rows use only hours or days where all three sources have data |
-| `bootstrap_daily.csv` | Water-year bootstrap 90% intervals of CCC and bias for t-route and NWM vs USGS, and their differences, per gage and pooled (`ALL`) |
+| `summary.md` | Median CCC / bias / KGE per comparison, the bootstrap of the CCC difference, TOST counts, similarity verdicts by gage group |
+| `stats_hourly.csv`, `stats_daily.csv` | Every statistic for t-route vs NWM, t-route vs USGS, NWM vs USGS at each gage. t-route vs NWM uses every hour or day the two share; the two comparisons with USGS use only hours or days where all three sources have data, so both models are scored on the same days |
+| `bootstrap_daily.csv` | Water-year bootstrap 90% intervals of CCC and bias for t-route and NWM vs USGS, and their differences, per gage, and (`ALL`) the mean over the independent gages (outlets and headwaters). Log flows are not pooled across gages into one CCC: that would mostly measure that big rivers carry more water than small ones |
 | `tost_annual.csv` | Equivalence of water-year mean flows (≥ 330 shared days per year) |
 | `troute_vs_nwm_outlets.png` | Question A: hourly Bland–Altman of t-route vs NWM at the outlets |
 | `ccc_vs_usgs_by_gage.png` | Question B: CCC vs USGS for t-route and NWM, same days, with intervals |
@@ -194,7 +199,7 @@ Writes `results/longrun/<name>/`:
 
 Reading the results:
 
-1. Look at question A first (`hourly_all` rows, `troute_vs_nwm_outlets.png`).
+1. Look at question A first (t-route vs NWM rows, `troute_vs_nwm_outlets.png`).
    At the 12 gages not below Lake Purdy expect bias within ±2% and 95% limits
    within roughly ±10%. If they are wider, check the timing (a one-hour shift
    shows as a tilted Bland–Altman cloud on rising and falling limbs) and the
@@ -223,8 +228,16 @@ Tested on Windows, without t-route:
   retrospective plus 3% noise and a one-hour lag (`tests/fake_troute_run.py`).
   The comparison finds t-route ≈ NWM (CCC 0.998 hourly) and identical skill
   against USGS, as it should.
-- `uv run pytest` runs all of this (17 tests; the data-dependent ones skip
-  when `SIMILARITY_DATA` is not set).
+- The file formats were checked against t-route's source (alk05/t-route
+  `ngiab` and NOAA-OWP `master`): t-route reads `qSfcLatRunoff + qBucket`
+  when both are present, takes t0 from the restart's `Restart_Time`, lists
+  forcing files as t0 + n hours, accepts `break_network_at_waterbodies: False`
+  without a lake file, and writes `troute_output_<loop start>.nc` with `flow`
+  on (feature_id, time), which is what `collect_outputs.py` reads.
+- `uv run pytest` runs the prepare/check, resume and collect/compare steps
+  on a small synthetic data folder (`tests/synthetic_data.py`), so they run
+  on a fresh clone and on GitHub for every push. The strict-mode config check
+  was a one-off (it needs t-route's source) and is not in the tests.
 
 Not tested: t-route itself has not run on this setup (no Linux, WSL or Docker
 on the machine this was built on), and `install_troute.sh` and
