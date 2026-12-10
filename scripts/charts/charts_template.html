@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NWM, t-route and USGS comparison charts</title>
+<style>
+:root{--bg:#f5f4f0;--surface:#fcfcfb;--neutral:#efeee9;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--border:rgba(11,11,11,.10);--border-strong:rgba(11,11,11,.22);--radius:8px;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0f0f;--surface:#151515;--neutral:#232322;--ink:#f0efec;--ink2:#c3c2b7;--muted:#898781;--border:rgba(255,255,255,.10);--border-strong:rgba(255,255,255,.24);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f0f0f;--surface:#151515;--neutral:#232322;--ink:#f0efec;--ink2:#c3c2b7;--muted:#898781;--border:rgba(255,255,255,.10);--border-strong:rgba(255,255,255,.24);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:26px;font-weight:600;margin:0 0 4px}
+h2{font-size:19px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--ink2);margin:0 0 24px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px}
+nav a{font-size:14px;color:var(--ink);text-decoration:none;border:1px solid var(--border-strong);border-radius:999px;padding:4px 12px}
+nav a:hover{background:var(--neutral)}
+section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin:0 0 24px}
+section p{color:var(--ink2);margin:4px 0 12px;font-size:15px}
+.fig{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--border);background:#fcfcfb}
+.kv{font-size:14px;color:var(--ink2);margin:12px 0 0;padding-left:18px}
+.kv li{margin:2px 0}
+table{border-collapse:collapse;font-size:13px;width:100%;margin-top:12px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border)}
+th{color:var(--ink2);font-weight:500}
+.tablewrap{overflow-x:auto}
+.seg button{font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--border-strong);border-radius:var(--radius);background:transparent;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--neutral)}
+.row{cursor:pointer}.row:focus{outline:none}
+.row:focus .rowbg,.row:hover .rowbg{fill:var(--neutral)}
+.tile{background:var(--neutral);border-radius:var(--radius);padding:10px 12px}
+.tile .l{font-size:12px;color:var(--ink2)}
+.tile .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+footer{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>NWM, t-route and USGS comparison charts</h1>
+<p class="sub">Alabama test basins (Cahaba River, Mulberry Creek, Walnut Creek). Generated __DATE__.</p>
+<nav>
+<a href="#retro">1. NWM retrospective vs USGS</a>
+<a href="#troute">2. t-route vs USGS, outlets</a>
+<a href="#pooled">3. t-route vs USGS, all gages</a>
+<a href="#heatmap">4. Agreement heatmap</a>
+<a href="#threeway">5. USGS vs NWM vs t-route</a>
+</nav>
+
+<section id="retro">
+<h2>1. NWM v3.0 retrospective vs USGS daily flow</h2>
+<p>Bland–Altman (left) and regression against the 1:1 line with Lin's CCC (right), log10 space, water years 1979–2023 (Walnut 2015–2023). Confidence intervals from 500 water-year block-bootstrap resamples.</p>
+<img class="fig" src="data:image/png;base64,__IMG_RETRO__" alt="Bland-Altman and regression panels for NWM retrospective vs USGS daily flow at Cahaba River, Mulberry Creek and Walnut Creek">
+<div class="tablewrap"><table>
+<tr><th>Gage</th><th>Days</th><th>Bias (95% CI)</th><th>95% limits of agreement</th><th>r</th><th>C<sub>b</sub></th><th>CCC</th><th>Deming / Theil–Sen / OLS slope</th></tr>
+<tr><td>Cahaba River 02424000</td><td>16,072</td><td>+2% (−1% to +5%)</td><td>0.37× to 2.83×</td><td>0.86</td><td>0.99</td><td>0.855</td><td>0.88 / 0.78 / 0.77</td></tr>
+<tr><td>Mulberry Creek 02422500</td><td>16,068</td><td>−20% (−25% to −15%)</td><td>0.30× to 2.11×</td><td>0.86</td><td>0.97</td><td>0.834</td><td>1.10 / 0.95 / 0.94</td></tr>
+<tr><td>Walnut Creek 02408150</td><td>2,996</td><td>+57% (+50% to +65%)</td><td>0.57× to 4.35×</td><td>0.91</td><td>0.91</td><td>0.833</td><td>0.81 / 0.72 / 0.75</td></tr>
+</table></div>
+</section>
+
+<section id="troute">
+<h2>2. t-route vs USGS at the three basin outlets</h2>
+<p>t-route run 2026-04-30 00Z, hours 01–18 UTC, against USGS instantaneous flow interpolated to each hour. Points in the Bland–Altman panels are joined in time order. With 18 hourly points per site, read the bias and limits; the slopes and CCC are unstable.</p>
+<img class="fig" src="data:image/png;base64,__IMG_OUTLETS__" alt="Bland-Altman and regression panels for t-route vs USGS at three basin outlets">
+</section>
+
+<section id="pooled">
+<h2>3. t-route vs USGS, all 18 gaged reaches pooled</h2>
+<p>324 gage-hours. Bias confidence interval from resampling whole gages. The pooled CCC is high mostly because the gages range from about 1 to 200 m³/s.</p>
+<img class="fig" src="data:image/png;base64,__IMG_POOLED__" alt="Pooled Bland-Altman and regression for t-route vs USGS across 18 gages">
+</section>
+
+<section id="heatmap">
+<h2>4. Agreement heatmap: t-route / USGS, hour by hour</h2>
+<p>Each cell is one gage-hour. Gray means agreement, blue means t-route is low, red means it is high (capped at 4×). Hover a cell for values; click a row to see its hydrograph.</p>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px">
+  <span style="font-size:13px;color:var(--ink2)">Sort rows</span>
+  <div class="seg" style="display:flex;gap:6px">
+    <button id="s-flow" aria-pressed="true">By flow size</button>
+    <button id="s-agree" aria-pressed="false">By agreement</button>
+  </div>
+</div>
+<div id="hm-wrap" style="position:relative">
+  <svg id="hm" width="100%" viewBox="0 0 680 446" role="img" aria-label="Agreement heatmap, rows are gages, columns are hours"></svg>
+  <div id="tip" style="position:absolute;pointer-events:none;display:none;background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--radius);padding:6px 9px;font-size:12px;line-height:1.5;color:var(--ink);white-space:nowrap"></div>
+</div>
+<div id="legend" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin:4px 0 20px"></div>
+<div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+  <span id="d-title" style="font-size:16px;font-weight:600"></span>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)">
+    <span style="display:flex;align-items:center;gap:5px"><svg width="22" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="#2a78d6" stroke-width="2"/></svg>USGS (15-min)</span>
+    <span style="display:flex;align-items:center;gap:5px"><svg width="22" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="#eb6834" stroke-width="2" stroke-dasharray="4 3"/><circle cx="11" cy="4" r="3" fill="#eb6834"/></svg>t-route (hourly)</span>
+    <span style="display:flex;align-items:center;gap:5px"><span id="band-sw" style="width:14px;height:10px;border-radius:2px"></span>USGS ±25%</span>
+  </div>
+</div>
+<div style="position:relative;width:100%;height:280px"><canvas id="hy" role="img" aria-label="Hydrograph of USGS and t-route flow for the selected gage">Hydrograph for the selected gage.</canvas></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px">
+  <div class="tile"><div class="l">Median t-route / USGS</div><div class="v" id="m1"></div></div>
+  <div class="tile"><div class="l">Hours within ±25%</div><div class="v" id="m2"></div></div>
+  <div class="tile"><div class="l">Peak hour, USGS → t-route</div><div class="v" id="m3"></div></div>
+</div>
+</section>
+
+<section id="threeway">
+<h2>5. USGS vs NWM short range vs t-route, cycle 2026-04-30 00Z</h2>
+<p>NWM short-range f001–f018 with the 00Z analysis (which assimilates the gage) as t0. t-route tracks NWM closely after the first hours; the late peaks and the Mulberry and Walnut high bias are already in NWM's forecast, while the big Cahaba gages show a startup gap between t-route and NWM.</p>
+<img class="fig" src="data:image/png;base64,__IMG_THREEWAY__" alt="Hydrographs of USGS, NWM short range and t-route at six gages">
+<ul class="kv">
+<li>All 19 gage-to-reach pairs match USGS NLDI COMIDs; gages sit within about 1 km of their reaches.</li>
+<li>Drainage areas agree within 7% at 17 of 19 gages; Mulberry Creek's NHDPlus basin is about 15% larger than USGS's.</li>
+<li>NWM's 00Z analysis matches USGS within a few percent at nearly every gage.</li>
+</ul>
+</section>
+
+<footer>Data: NWM v3.0 retrospective (CONUS zarr), NWM short range and analysis_assim from s3://noaa-nwm-pds, t-route output troute_output_202604300000.nc, USGS Water Data API. Times are UTC. Most USGS values for April 2026 are provisional.</footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const D=__DATA__;
+const themeAttr=document.documentElement.dataset.theme;
+const dark=themeAttr?themeAttr==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+const P=dark?{lo:'#3987e5',hi:'#e66767',mid:'#383835',mute:'#898781',grid:'#2c2c2a',us:'#3987e5',tr:'#d95926',band:'rgba(57,135,229,0.16)',surf:'#151515'}:{lo:'#2a78d6',hi:'#e34948',mid:'#f0efec',mute:'#898781',grid:'#e1e0d9',us:'#2a78d6',tr:'#eb6834',band:'rgba(42,120,214,0.12)',surf:'#fcfcfb'};
+document.getElementById('band-sw').style.background=P.band;
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function mix(a,b,t){const A=hx(a),B=hx(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')+')'}
+function col(r){const t=Math.max(-1,Math.min(1,Math.log2(r)/2));return mix(P.mid,t<0?P.lo:P.hi,Math.pow(Math.abs(t),0.85))}
+const fmt=v=>v>=100?v.toFixed(0):v>=10?v.toFixed(1):v.toFixed(2);
+const fx=r=>r>=10?r.toFixed(0)+'×':r.toFixed(2)+'×';
+const cap=s=>s.replace(/^./,c=>c.toUpperCase());
+const short=b=>cap(b.split(' ')[0]);
+D.forEach(d=>{d.ratio=d.tr.map((v,i)=>v/d.us[i]);const s=[...d.ratio].sort((a,b)=>a-b);d.med=(s[8]+s[9])/2;d.within=d.ratio.filter(r=>r>=0.8&&r<=1.25).length;d.score=d.ratio.reduce((a,r)=>a+Math.abs(Math.log2(r)),0)/18});
+let order=D.map((_,i)=>i),sel=0;
+const L=150,CW=26,RH=22,TOP=26,svg=document.getElementById('hm'),tip=document.getElementById('tip'),wrap=document.getElementById('hm-wrap');
+function draw(){
+  let s=`<text x="${L}" y="14" font-size="11" fill="${P.mute}">hour (UTC)</text>`;
+  for(let h=0;h<18;h++) if(h%3===0||h===17) s+=`<text x="${L+h*CW+CW/2}" y="${TOP-4}" font-size="11" text-anchor="middle" fill="${P.mute}">${String(h+1).padStart(2,'0')}</text>`;
+  s+=`<text x="${L+18*CW+10}" y="${TOP-4}" font-size="11" fill="${P.mute}">median</text>`;
+  order.forEach((gi,r)=>{const d=D[gi],y=TOP+r*RH,on=gi===sel;
+    s+=`<g class="row" tabindex="0" data-g="${gi}" role="button" aria-label="Gage ${d.id}, median ratio ${fx(d.med)}">`;
+    s+=`<rect class="rowbg" x="0" y="${y}" width="680" height="${RH}" fill="${on?'var(--neutral)':'transparent'}" rx="4"/>`;
+    s+=`<text x="8" y="${y+15}" font-size="12" fill="var(--ink)" font-weight="${on?600:400}">${d.id}</text>`;
+    s+=`<text x="92" y="${y+15}" font-size="11" fill="${P.mute}">${short(d.basin)}</text>`;
+    d.ratio.forEach((rt,h)=>{s+=`<rect class="cell" data-g="${gi}" data-h="${h}" x="${L+h*CW+1}" y="${y+2}" width="${CW-2}" height="${RH-4}" rx="3" fill="${col(rt)}"/>`});
+    s+=`<text x="${L+18*CW+10}" y="${y+15}" font-size="12" fill="var(--ink)" style="font-variant-numeric:tabular-nums">${fx(d.med)}</text>`;
+    if(on) s+=`<rect x="${L}" y="${y+1}" width="${18*CW}" height="${RH-2}" rx="4" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
+    s+=`</g>`});
+  svg.innerHTML=s;
+}
+document.getElementById('legend').innerHTML='<span>t-route low</span>'+[0.25,0.4,0.63,1,1.6,2.5,4].map(r=>`<span style="display:flex;flex-direction:column;align-items:center;gap:2px"><span style="width:34px;height:12px;border-radius:3px;background:${col(r)}"></span><span style="font-size:11px">${r<1?r.toFixed(2):r}×</span></span>`).join('')+'<span>t-route high</span>';
+svg.addEventListener('mousemove',e=>{const c=e.target.closest('.cell');if(!c){tip.style.display='none';return}
+  const d=D[+c.dataset.g],h=+c.dataset.h,r=d.ratio[h];
+  tip.innerHTML=`<b>${d.id}</b> · hour ${String(h+1).padStart(2,'0')} UTC<br>t-route ${fmt(d.tr[h])} · USGS ${fmt(d.us[h])} m³/s<br>${fx(r)} ${r>=0.8&&r<=1.25?'(within ±25%)':r<1?'(t-route low)':'(t-route high)'}`;
+  tip.style.display='block';const b=wrap.getBoundingClientRect();let x=e.clientX-b.left+12;if(x+tip.offsetWidth>b.width)x=e.clientX-b.left-tip.offsetWidth-12;tip.style.left=x+'px';tip.style.top=(e.clientY-b.top+12)+'px'});
+svg.addEventListener('mouseleave',()=>tip.style.display='none');
+function pick(g){sel=g;draw();detail()}
+svg.addEventListener('click',e=>{const g=e.target.closest('.row');if(g)pick(+g.dataset.g)});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.row');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+g.dataset.g);svg.querySelector(`.row[data-g="${sel}"]`).focus()}});
+function setSort(by){order=D.map((_,i)=>i);if(by==='agree')order.sort((a,b)=>D[a].score-D[b].score);document.getElementById('s-flow').setAttribute('aria-pressed',by==='flow');document.getElementById('s-agree').setAttribute('aria-pressed',by==='agree');draw()}
+document.getElementById('s-flow').onclick=()=>setSort('flow');document.getElementById('s-agree').onclick=()=>setSort('agree');
+let chart;
+function detail(){const d=D[sel];
+  document.getElementById('d-title').textContent=`${d.id} · ${cap(d.basin)}`;
+  const pts=d.ivt.map((t,i)=>({x:t,y:d.iv[i]}));
+  const hi=pts.map(p=>({x:p.x,y:p.y*1.25})),lo=pts.map(p=>({x:p.x,y:p.y*0.8}));
+  const tr=d.tr.map((v,i)=>({x:i+1,y:v}));
+  document.getElementById('m1').textContent=fx(d.med);
+  document.getElementById('m2').textContent=`${d.within} of 18`;
+  const pk=a=>{let m=0;a.forEach((v,i)=>{if(v>a[m])m=i});return m};
+  const pu=pk(d.us),pt=pk(d.tr);
+  document.getElementById('m3').textContent=(pu===0||pu===17)?'No USGS peak in window':`h${String(pu+1).padStart(2,'0')} → h${String(pt+1).padStart(2,'0')}${pt>pu?' (+'+(pt-pu)+' h)':pt<pu?' ('+(pt-pu)+' h)':''}`;
+  const ds=[
+    {data:hi,borderWidth:0,pointRadius:0,fill:'+1',backgroundColor:P.band,order:3},
+    {data:lo,borderWidth:0,pointRadius:0,fill:false,order:3},
+    {label:'USGS',data:pts,borderColor:P.us,borderWidth:2,pointRadius:0,tension:0.2,order:2},
+    {label:'t-route',data:tr,borderColor:P.tr,backgroundColor:P.tr,borderWidth:2,borderDash:[5,4],pointRadius:4,pointBorderColor:P.surf,pointBorderWidth:2,pointHoverRadius:6,tension:0.2,order:1}];
+  if(typeof Chart==='undefined'){document.getElementById('hy').parentElement.innerHTML='<p style="color:var(--ink2);font-size:14px">The hydrograph needs an internet connection to load Chart.js.</p>';return}
+  if(chart){chart.data.datasets=ds;chart.update();return}
+  chart=new Chart(document.getElementById('hy'),{type:'line',data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:{duration:250},interaction:{mode:'nearest',axis:'x',intersect:false},
+    plugins:{legend:{display:false},tooltip:{filter:i=>i.datasetIndex>=2,callbacks:{title:it=>'hour '+(+it[0].parsed.x).toFixed(2).replace(/\.00$/,'')+' UTC',label:i=>' '+i.dataset.label+': '+fmt(i.parsed.y)+' m³/s'}}},
+    scales:{x:{type:'linear',min:-2,max:20,grid:{display:false},border:{color:P.grid},ticks:{color:P.mute,stepSize:3,callback:v=>v>=0?'h'+String(v).padStart(2,'0'):''},title:{display:true,text:'hours after 2026-04-30 00Z',color:P.mute,font:{size:11}}},
+      y:{grid:{color:P.grid},border:{display:false},ticks:{color:P.mute,callback:v=>fmt(v)},title:{display:true,text:'flow (m³/s)',color:P.mute,font:{size:11}}}}}});
+}
+draw();detail();
+</script>
+</body>
+</html>

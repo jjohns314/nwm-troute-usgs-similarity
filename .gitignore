@@ -1,0 +1,14 @@
+# large inputs and model runs (see docs/01-data.md, docs/05-long-run.md)
+data/
+runs/
+t-route/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# partial downloads / writes
+*.tmp
+*.part

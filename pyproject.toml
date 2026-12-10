@@ -1,0 +1,30 @@
+[project]
+name = "nwm-troute-usgs-similarity"
+version = "0.1.0"
+description = "Show whether NWM, t-route and USGS streamflow are statistically similar (Alabama test basins)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "matplotlib>=3.9",
+    "netCDF4>=1.7",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "scipy>=1.13",
+    "xarray>=2024.6",
+    # NWM v3.0 retrospective access (only needed by scripts/fetch/fetch_mask_chrtout.py)
+    "streamflow-getter @ git+https://github.com/jameshalgren/streamflow_getter@ca1f199d47490faa734626b976c2157e2376df23",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/similarity"]

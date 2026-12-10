@@ -1,0 +1,80 @@
+# t-route config for a long continuous open-loop run over the Alabama mask.
+# Filled in by scripts/longrun/prepare_longrun.py; run from inside the run folder:
+#   python3 -m nwm_routing -f -V4 troute.yaml
+# Adapted from alk05/routing-comparison-nwm-nextgen-troute data/troute_template.yaml
+#--------------------------------------------------------------------------------
+log_parameters:
+    showtiming: True
+    log_level : INFO
+#--------------------------------------------------------------------------------
+network_topology_parameters:
+    supernetwork_parameters:
+        geo_file_path: domain/RouteLink_AL_test.nc
+        mask_file_path: domain/specific_AL_sites.txt
+        network_type: 'NHDNetwork'
+        columns:
+            key: 'link'
+            downstream: 'to'
+            dx : 'Length'
+            n : 'n'
+            ncc : 'nCC'
+            s0 : 'So'
+            bw : 'BtmWdth'
+            waterbody : 'NHDWaterbodyComID'
+            gages : 'gages'
+            tw : 'TopWdth'
+            twcc : 'TopWdthCC'
+            musk : 'MusK'
+            musx : 'MusX'
+            cs : 'ChSlp'
+            alt: 'alt'
+    waterbody_parameters:
+        # No LAKEPARM file for this subset, so the one lake in the mask
+        # (Lake Purdy, 11 reaches) is routed as ordinary channel, unlike the
+        # NWM's level-pool reservoir. See docs/05-long-run.md.
+        break_network_at_waterbodies: False
+#--------------------------------------------------------------------------------
+compute_parameters:
+    parallel_compute_method: by-subnetwork-jit-clustered
+    compute_kernel         : V02-structured
+    assume_short_ts        : True
+    subnetwork_target_size : 1000
+    cpu_pool               : ${CPU_POOL}
+    restart_parameters:
+        # Warm start from the NWM v3.0 retrospective at start_datetime
+        # (t-route takes t0 from the restart file's Restart_Time attribute).
+        start_datetime: ${START_DATETIME}
+        wrf_hydro_channel_restart_file        : restart/troute_restart.nc
+        wrf_hydro_channel_ID_crosswalk_file   : restart/crosswalk.nc
+        wrf_hydro_channel_ID_crosswalk_file_field_name : link
+        wrf_hydro_channel_restart_upstream_flow_field_name : qlink1
+        wrf_hydro_channel_restart_downstream_flow_field_name : qlink2
+        wrf_hydro_channel_restart_depth_flow_field_name : hlink
+    forcing_parameters:
+        qts_subdivisions            : 12
+        dt                          : 300 # [sec]
+        qlat_input_folder           : channel_forcing
+        qlat_file_pattern_filter    : "*.CHRTOUT_DOMAIN1"
+        nts                         : ${NTS} # hours x 12
+        max_loop_size               : ${MAX_LOOP_SIZE} # [hr] forcing files read per loop
+    data_assimilation_parameters:
+        # Open loop: no nudging, to match how the retrospective was produced.
+        streamflow_da:
+            streamflow_nudging: False
+        reservoir_da:
+            reservoir_persistence_da:
+                reservoir_persistence_usgs: False
+                reservoir_persistence_usace: False
+            reservoir_rfc_da:
+                reservoir_rfc_forecasts: False
+#--------------------------------------------------------------------------------
+output_parameters:
+    # Lite restart after every loop, so a stopped run can be resumed
+    # (scripts/longrun/run_longrun.sh --resume).
+    lite_restart:
+        lite_restart_output_directory: restart/lite/
+    stream_output:
+        stream_output_directory: outputs/troute/
+        stream_output_time: ${STREAM_OUTPUT_TIME} # [hr] one file per loop
+        stream_output_type: ".nc"
+        stream_output_internal_frequency: 60 # [min] hourly values
